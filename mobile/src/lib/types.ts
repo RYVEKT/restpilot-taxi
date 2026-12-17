@@ -1,0 +1,143 @@
+export type DriverId = 'demo-01' | 'demo-02';
+export type Identity = DriverId | 'dispatcher';
+export type ParkingStatus = 'available' | 'uncertain' | 'full';
+export type ParkingFeedback = 'available' | 'full' | 'unknown';
+export type StopId = 'A' | 'B' | 'C';
+
+export interface StopInfo {
+  id: StopId;
+  name: string;
+  minutes_from_start: number;
+}
+
+export interface RouteInfo {
+  from: string;
+  to: string;
+  total_free_flow_minutes: number;
+  stops: StopInfo[];
+}
+
+export interface EtaInfo {
+  provider: string;
+  is_mock: boolean;
+  free_flow_minutes: number;
+  traffic_minutes: number;
+  delay_minutes: number;
+  captured_at: string;
+  note: string;
+}
+
+export type ParkingMap = Record<StopId, ParkingStatus>;
+
+export interface PlanRequest {
+  departure_time: string;
+  rest_target_minutes: number;
+  advance_minutes: number;
+  traffic_delay_minutes: number;
+  parking: ParkingMap;
+  arrival_deadline: string | null;
+}
+
+export interface Alternative {
+  stop_id: StopId;
+  stop_name: string;
+  status: 'selected' | 'feasible' | 'infeasible';
+  reason: string;
+}
+
+export interface Recommendation {
+  outcome: 'ok' | 'replan';
+  selected_stop: StopId | null;
+  stop_name: string | null;
+  stop_minutes_from_start: number | null;
+  rest_minutes: number;
+  departure_time: string;
+  rest_start_time: string | null;
+  rest_end_time: string | null;
+  estimated_arrival_time: string;
+  delay_minutes: number;
+  delivery_conflict: boolean;
+  reasons: string[];
+  alternatives: Alternative[];
+  message: string;
+}
+
+export interface RestRecord {
+  id: number;
+  plan_id: number;
+  actual_start_time: string;
+  actual_end_time: string;
+  rest_minutes: number;
+  parking_feedback: ParkingFeedback;
+  created_at: string;
+}
+
+export interface RecordRestRequest {
+  plan_id: number;
+  parked_confirmed: boolean;
+  actual_start_time: string;
+  actual_end_time: string;
+  parking_feedback: ParkingFeedback;
+}
+
+export interface SavedPlan {
+  id: number;
+  driver_id: string;
+  departure_time: string;
+  selected_stop: string;
+  stop_name: string;
+  stop_minutes_from_start: number;
+  rest_minutes: number;
+  rest_start_time: string;
+  rest_end_time: string;
+  estimated_arrival_time: string;
+  delay_minutes: number;
+  delivery_conflict: boolean;
+  reasons: string[];
+  created_at: string;
+  rest_record: RestRecord | null;
+}
+
+export interface HistoryResponse {
+  driver: { id: string; name: string; company_name: string };
+  plans: SavedPlan[];
+}
+
+export interface FleetDriver {
+  id: string;
+  name: string;
+  plan_count: number;
+  rest_count: number;
+  latest_plan: {
+    id: number;
+    selected_stop: string;
+    stop_name: string;
+    departure_time: string;
+    rest_start_time: string;
+    rest_end_time: string;
+    estimated_arrival_time: string;
+    created_at: string;
+    has_rest: boolean;
+  } | null;
+  latest_rest: {
+    actual_start_time: string;
+    actual_end_time: string;
+    rest_minutes: number;
+    parking_feedback: string;
+    created_at: string;
+  } | null;
+}
+
+export interface FleetOverview {
+  company: { id: string; name: string };
+  totals: { drivers: number; plans: number; rests: number };
+  drivers: FleetDriver[];
+}
+
+export interface SleepSummary {
+  source: string;
+  is_mock: boolean;
+  total_minutes: number | null;
+  bedtime: string | null;
+  wake_time: string | null;
+}

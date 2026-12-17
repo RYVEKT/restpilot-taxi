@@ -1,0 +1,118 @@
+# RestPilot v2（実験版）
+
+トラックドライバーの休憩計画を支援する B2B 向けアプリの**実験用プロトタイプ**です。
+Expo（モバイルアプリ + Web 配車ダッシュボード）と FastAPI（バックエンド）で構成しています。
+
+> **注意（実験版について）**
+> - 表示しているデータはすべて**合成データ**です。実際の運行判断・運転の可否の判断には使えません。
+> - 眠気や体調に不安があるときは、予定にかかわらず安全を確保して速やかに休憩してください。
+> - 認証・権限管理は未実装です（デモ用の `X-Demo-Identity` ヘッダーで切り替えるだけで、なりすまし可能です）。
+> - 医療・法規・労務に関する助言を行うものではありません。
+
+## 構成
+
+```
+restpilot-v2/
+├─ backend/            FastAPI + SQLAlchemy + SQLite
+│  ├─ app/             planner / traffic / models / main など
+│  └─ tests/           pytest
+├─ mobile/             Expo (expo-router) + TypeScript
+│  └─ src/
+│     ├─ app/          index（ロール選択）/ driver（ドライバー画面）/ fleet（配車ダッシュボード）
+│     ├─ components/   UI 部品、ルート図
+│     └─ lib/          API クライアント、オフラインモック、planner 計算、テーマ
+└─ README.md
+```
+
+- ドライバーは `mobile/` を **Android 優先**の Expo Go で確認（Web でも動作）。
+- 配車担当者は PC ブラウザで `/fleet`（同じ Expo アプリの Web 版）を開く想定。
+- バックエンドに接続できないとき、アプリは「オフライン表示」として端末内のモックデータで動作します（保存内容は永続化されません）。
+
+## 必要なもの
+
+- Node.js 24 / npm 11
+- Python 3.11
+- （任意）Google Chrome（Web 版の確認用）
+
+## バックエンドの起動
+
+PowerShell（リポジトリルートで実行）:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+
+Set-Location backend
+..\.venv\Scripts\python.exe -m app.seed        # デモデータ投入（何度実行しても重複しません）
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+- ヘルスチェック: <http://127.0.0.1:8000/health>
+- API ドキュメント（Swagger UI）: <http://127.0.0.1:8000/docs>
+- テスト: `Set-Location backend; ..\.venv\Scripts\python.exe -m pytest -q`
+
+## モバイルアプリの起動
+
+PowerShell（リポジトリルートで実行）:
+
+```powershell
+Set-Location mobile
+npm.cmd install
+npm.cmd start          # Expo Go / 開発サーバー
+npm.cmd run web        # PC ブラウザで Web 版を確認
+```
+
+- 実機の Expo Go から使う場合は、PC とスマホを同じ Wi-Fi に接続し、`EXPO_PUBLIC_API_URL` で PC の IP を指定してください（例: `$env:EXPO_PUBLIC_API_URL="http://192.168.1.10:8000"`）。未指定時は Expo の開発サーバーのホストから自動推定し、だめなら `http://127.0.0.1:8000` を使います。
+- Web 版を静的ビルドする場合: `npm.cmd run export:web`（`mobile/dist/` に出力）
+- 型チェック: `npm.cmd run typecheck`
+- 計算ロジックのテスト: `npm.cmd test`
+
+## 環境変数
+
+`backend/.env.example` を参照（`.env` はコミットしません）。
+
+| 変数 | 既定値 | 説明 |
+| --- | --- | --- |
+| `DATABASE_URL` | `sqlite:///./restpilot.db` | SQLite の接続先（`backend/` で起動した場合） |
+| `TRAFFIC_PROVIDER` | `mock` | `mock` または `tomtom` |
+| `TOMTOM_API_KEY` | （なし） | TomTom API キー。`tomtom` 指定時に必須 |
+| `RESTPILOT_CORS_ORIGINS` | `*` | CORS 許可オリジン（カンマ区切り） |
+
+フロントエンド: `EXPO_PUBLIC_API_URL`（既定 `http://127.0.0.1:8000`）
+
+## デモアカウント（`X-Demo-Identity`）
+
+| ID | 役割 | 初期状態 |
+| --- | --- | --- |
+| `demo-01` | ドライバー | 記録なし |
+| `demo-02` | ドライバー | 完了済みのサンプル計画 + 実績 1 件 |
+| `dispatcher` | 配車担当者 | 会社全体の概要を閲覧可能 |
+
+## 休憩計画のルール（デモ区間）
+
+東京（デモ出発地）→ 静岡（デモ目的地）、休憩なし 140 分。停車候補は A（20 分）・B（50 分）・C（85 分）。
+
+- 閾値 = 目標休憩時間 − 早めの休憩 − 渋滞の遅れ
+- 停車候補は「閾値以内」かつ「駐車場の空きが `available`」のときだけ対象（`uncertain` は確実な空きとみなさない）
+- 対象があれば最も遅い地点を選択。なければ **replan**（目標休憩時間は自動で延長しない）
+- 納品期限を過ぎる場合は警告フラグを立てるだけで、選択地点や休憩時間は変えない
+- 計算ロジックはバックエンド（`backend/app/planner.py`）とフロントのオフライン用モック（`mobile/src/lib/planner.ts`）で同じ規則を実装
+
+## 交通情報
+
+- 既定は `MockTrafficProvider`（合成渋滞データ、`is_mock: true`）。
+- `TRAFFIC_PROVIDER=tomtom` で TomTom Routing API（無料枠）を使用。キー未設定や API 失敗時は **503 を返し、モックへは黙ってフォールバックしません**（fail closed）。
+- NEXCO 中日本のリアルタイム情報は API の自由な再配信ができないため、アプリ内では外部サイト（i-Highway）へのリンクのみ掲載しています。
+
+## プライバシー方針
+
+- 睡眠・体調などのヘルスデータは**端末内でのみ**扱い、サーバーへは送信しません。現在の睡眠表示は `b.ring G2（モック）` または手入力です。
+- API のリクエストスキーマは未知のフィールドを拒否（`extra="forbid"`）するため、ヘルス系フィールドを送ると 422 になります。
+- 配車ダッシュボードには運行の予定・実績のみを表示し、睡眠・体調データは含みません。
+
+## 今後の予定
+
+1. デベロップメントビルド（EAS / ローカル）で Android Health Connect から b.ring の睡眠データを端末内取得（`react-native-health-connect`）
+2. TomTom API キーを設定して実データでの動作確認
+3. iOS HealthKit 対応（`@kingstinct/react-native-healthkit`）
+4. 認証・テナント分離・監査ログなど B2B 運用に必要な基盤

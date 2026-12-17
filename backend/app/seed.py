@@ -1,0 +1,130 @@
+"""Idempotent demo data seeding.
+
+Run from the ``backend/`` directory:
+
+    python -m app.seed
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from .config import Settings
+from .database import init_database, make_engine, make_session_factory
+from .models import Company, Driver, Plan, RestRecord
+from .planner import recommend
+from .schemas import PlannerRequest
+from .timeutils import utc_now_iso
+
+DEMO_COMPANY_ID = "demo-company"
+DEMO_COMPANY_NAME = "デモ運輸"
+DISPATCHER_ID = "dispatcher"
+DEMO_DRIVERS: tuple[tuple[str, str], ...] = (
+    ("demo-01", "ドライバー 01"),
+    ("demo-02", "ドライバー 02"),
+)
+
+SAMPLE_DRIVER_ID = "demo-02"
+SAMPLE_DEPARTURE_TIME = "07:00"
+SAMPLE_REST_TARGET_MINUTES = 60
+SAMPLE_PARKING = {"A": "available", "B": "uncertain", "C": "full"}
+SAMPLE_ACTUAL_START = "07:25"
+SAMPLE_ACTUAL_END = "08:25"
+SAMPLE_PARKING_FEEDBACK = "available"
+# Arrival matches the planner formula: 07:00 + 140 free-flow + 0 delay + 60 rest = 10:20.
+
+
+def ensure_base_identities(session: Session) -> None:
+    """Create the demo company and its two drivers if missing (no plans)."""
+    if session.get(Company, DEMO_COMPANY_ID) is None:
+        session.add(Company(id=DEMO_COMPANY_ID, name=DEMO_COMPANY_NAME))
+        session.flush()
+    for driver_id, driver_name in DEMO_DRIVERS:
+        if session.get(Driver, driver_id) is None:
+            session.add(Driver(id=driver_id, company_id=DEMO_COMPANY_ID, name=driver_name))
+    session.flush()
+
+
+def seed_database(
+    session_factory: sessionmaker[Session], *, now: str | None = None
+) -> dict[str, bool]:
+    """Seed demo data idempotently; returns which sample rows were created."""
+    created_plan = False
+    with session_factory() as session:
+        ensure_base_identities(session)
+
+        existing_plans = (
+            session.scalar(
+                select(func.count()).select_from(Plan).where(Plan.driver_id == SAMPLE_DRIVER_ID)
+            )
+            or 0
+        )
+        if existing_plans == 0:
+            timestamp = now or utc_now_iso()
+            request = PlannerRequest(
+                departure_time=SAMPLE_DEPARTURE_TIME,
+                rest_target_minutes=SAMPLE_REST_TARGET_MINUTES,
+                advance_minutes=0,
+                traffic_delay_minutes=0,
+                parking=SAMPLE_PARKING,
+                arrival_deadline=None,
+            )
+            recommendation = recommend(request)
+            # With A available and B uncertain, the planner selects A (07:20-08:20).
+            plan = Plan(
+                company_id=DEMO_COMPANY_ID,
+                driver_id=SAMPLE_DRIVER_ID,
+                departure_time=recommendation["departure_time"],
+                selected_stop=recommendation["selected_stop"],
+                stop_name=recommendation["stop_name"],
+                stop_minutes_from_start=recommendation["stop_minutes_from_start"],
+                rest_minutes=recommendation["rest_minutes"],
+                rest_start_time=recommendation["rest_start_time"],
+                rest_end_time=recommendation["rest_end_time"],
+                estimated_arrival_time=recommendation["estimated_arrival_time"],
+                delay_minutes=recommendation["delay_minutes"],
+                delivery_conflict=recommendation["delivery_conflict"],
+                reasons=recommendation["reasons"],
+                created_at=timestamp,
+            )
+            session.add(plan)
+            session.flush()
+            session.add(
+                RestRecord(
+                    plan_id=plan.id,
+                    driver_id=SAMPLE_DRIVER_ID,
+                    actual_start_time=SAMPLE_ACTUAL_START,
+                    actual_end_time=SAMPLE_ACTUAL_END,
+                    rest_minutes=60,
+                    parking_feedback=SAMPLE_PARKING_FEEDBACK,
+                    created_at=timestamp,
+                )
+            )
+            created_plan = True
+        session.commit()
+    return {"created_plan": created_plan}
+
+
+def main() -> None:
+    settings = Settings.from_env()
+    engine = make_engine(settings.database_url)
+    init_database(engine)
+    session_factory = make_session_factory(engine)
+    result = seed_database(session_factory)
+
+    with session_factory() as session:
+        companies = session.scalar(select(func.count()).select_from(Company)) or 0
+        drivers = session.scalar(select(func.count()).select_from(Driver)) or 0
+        plans = session.scalar(select(func.count()).select_from(Plan)) or 0
+        rests = session.scalar(select(func.count()).select_from(RestRecord)) or 0
+
+    status_text = "サンプル計画を追加しました" if result["created_plan"] else "既存データを維持しました"
+    print(
+        f"シード完了（{status_text}）: "
+        f"企業={companies} ドライバー={drivers} 計画={plans} 休憩記録={rests}"
+    )
+
+
+if __name__ == "__main__":
+    main()

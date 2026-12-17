@@ -1,0 +1,26 @@
+# dependencies / build output
+node_modules/
+.venv/
+dist/
+.expo/
+web-build/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# local database & secrets
+*.db
+*.sqlite3
+.env
+.env.local
+
+# test / tooling output
+test-results/
+playwright-report/
+*.log
+
+# editors / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
