@@ -148,13 +148,13 @@ export default function FleetScreen() {
 
   const [fleet, setFleet] = useState<FleetOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
-      setFleet(await getFleet());
+      const data = await getFleet();
+      setFleet(data);
+      setError(null);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -163,6 +163,8 @@ export default function FleetScreen() {
   }, []);
 
   useEffect(() => {
+    // 初回取得。状態更新は非同期リクエスト完了後に行う。
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
 
@@ -193,12 +195,23 @@ export default function FleetScreen() {
             {fleet ? fleet.company.name : 'デモ運輸'} ・ 運行と車両の状況
           </Text>
         </View>
-        <Btn
-          label={loading ? '更新中…' : '更新'}
-          variant="secondary"
-          onPress={() => void load()}
-          disabled={loading}
-        />
+        <View style={styles.titleActions}>
+          <Btn
+            label="ライブ運行デモ"
+            variant="secondary"
+            onPress={() => router.push('/simulation')}
+          />
+          <Btn
+            label={loading ? '更新中…' : '更新'}
+            variant="secondary"
+            onPress={() => {
+              setError(null);
+              setLoading(true);
+              void load();
+            }}
+            disabled={loading}
+          />
+        </View>
       </View>
 
       <View style={styles.privacyBar}>
@@ -258,7 +271,8 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   backText: { fontSize: fontSize.small, fontWeight: '600', color: colors.sub },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 16, marginBottom: space.lg },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 16, marginBottom: space.lg, flexWrap: 'wrap' },
+  titleActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   pageTitle: {
     fontSize: fontSize.hero,
     fontWeight: '800',

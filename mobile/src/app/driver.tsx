@@ -64,6 +64,10 @@ const DEADLINE_OPTIONS: (string | null)[] = [null, '11:00', '12:00'];
 export default function DriverScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const identity: DriverId = id === 'demo-02' ? 'demo-02' : 'demo-01';
+  return <DriverSession key={identity} identity={identity} />;
+}
+
+function DriverSession({ identity }: { identity: DriverId }) {
   const router = useRouter();
   const mode = useApiMode();
 
@@ -127,14 +131,11 @@ export default function DriverScreen() {
   }, [identity]);
 
   useEffect(() => {
-    setHistory(null);
-    setReco(null);
-    setSavedPlan(null);
-    setCondition(null);
-    setVehicle(null);
+    // 初回・アカウント切替時の取得。状態更新は非同期リクエスト完了後に行う。
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadHistory();
     void loadVehicle();
-  }, [identity, loadHistory, loadVehicle]);
+  }, [loadHistory, loadVehicle]);
 
   const effectiveDelay = delayMode === 'live' && eta ? eta.delay_minutes : scenarioDelay;
 

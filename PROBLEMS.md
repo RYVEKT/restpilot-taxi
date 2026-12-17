@@ -36,6 +36,7 @@
 | P-15 | 車両割当が 1 ドライバー : 1 車両固定で、割当変更 API・交代履歴がない | 中 | BY DESIGN（実験版） |
 | P-16 | `POST /api/plans` にべき等性がなく、再送で計画が重複する | 低 | OPEN |
 | P-17 | 料金・規約・法規・外部 API の前提が一次情報で未確認 | 中 | 要確認 |
+| P-18 | 運行シミュレーションの地図・温度・CO2 は合成値で、実データや基準に基づかない | 中 | BY DESIGN（実験版） |
 
 ---
 
@@ -133,8 +134,8 @@
 ### P-11 オフライン・UI・E2E の自動テストがない
 
 - **優先度 / 状態**: 中 / OPEN
-- **場所**: `backend/tests/test_api.py`（66 件）、`backend/tests/test_planner.py`（12 件）、`backend/tests/test_traffic.py`（24 件）、`mobile/src/lib/planner.test.ts`（7 件）
-- **内容**: 自動テストはバックエンドとモバイルの planner 純粋関数に限られる。`mobile/src/lib/offline.ts`、画面コンポーネント、画面遷移、E2E、実機 Android、実際の TomTom API は自動テストされていない。Playwright による画面確認はリポジトリ外の一時スクリプトで手動実施した（`C:\Users\kojim\AppData\Local\Temp\opencode\shoot-restpilot.cjs`、2026-12-17 時点）。
+- **場所**: `backend/tests/test_api.py`（66 件）、`backend/tests/test_planner.py`（12 件）、`backend/tests/test_traffic.py`（24 件）、`mobile/src/lib/planner.test.ts`（7 件）、`mobile/src/lib/simulation.test.ts`（6 件）
+- **内容**: 自動テストはバックエンドとモバイルの計算ロジック（`planner`・`simulation`）に限られる。`mobile/src/lib/offline.ts`、画面コンポーネント、画面遷移、E2E、実機 Android、実際の TomTom API は自動テストされていない。`simulation.test.ts` は `/simulation` の計算ロジック 6 件を検証するが、画面描画・アニメーション・操作の自動テストはない。Playwright による画面確認はリポジトリ外の一時スクリプトで手動実施した（`C:\Users\kojim\AppData\Local\Temp\opencode\shoot-restpilot.cjs`・`shoot-simulation.cjs`、2026-12-18 時点）。
 - **影響**: UI 変更やオフラインロジックの退行を CI で検出できない。P-01〜P-03 の差異もテストで固定されていない。
 - **対応方針**: オフライン実装の単体テスト、React Native Testing Library 等による画面テスト、Playwright 等の E2E テストをリポジトリ内に追加する。TomTom はモック transport を使うテスト（既存）に加え、必要ならステージングで実 API のスモークテストを行う。
 
@@ -185,6 +186,14 @@
 - **内容**: TomTom の無料枠・料金（情報源で表記が異なる）、JARTIC オープンデータの利用条件、NEXCO 中日本のリアルタイム情報の再配信可否、b.ring（株式会社APPOSTER JAPAN）の公開 API 有無、デジタルタコグラフ各ベンダーの CSV/API 仕様、改善基準告示（令和4年厚生労働省告示第367号、2024-04-01 適用）の解釈、有料駐車場・休憩施設の実データ、料金試算の前提、KPI は、公開情報や仮説に基づく記載を含む。UI の「モック」データと実データを混同してはならない。
 - **影響**: 料金・契約条件・法令遵守・導入判断（Go/No-Go）の根拠としては不十分。誤った前提で見積もりや提案をするとビジネス上のリスクになる。
 - **対応方針**: 契約・投資判断の前に、各ベンダー・省庁・自治体・NEXCO/JARTIC の公式ページや契約窓口で一次情報を確認し、確認日・担当・根拠 URL を `docs/restpilot-v2-research.xlsx` に記録する。本プロジェクトは法務・労務・医療の助言を行わない。専門家の確認が必要。
+
+### P-18 運行シミュレーションの地図・温度・CO2 は合成値で、実データや基準に基づかない
+
+- **優先度 / 状態**: 中 / BY DESIGN（実験版）
+- **場所**: `mobile/src/lib/simulation.ts`（`SIM_TEMP_TARGET = { min: 2, max: 6 }`、`SIM_CO2_WARN_PPM = 1000`、`SIM_ROUTE_POINTS`、`cargoTempAt` / `co2At` 等）、`mobile/src/components/SimulationMap.tsx`、`mobile/src/app/simulation.tsx`
+- **内容**: `/simulation` の走行ルート・停車位置・地図形状（800×460 の模式図）・走行速度・荷室温度（目標 2〜6°C、ピーク 7.2°C）・車内 CO2（1,000 ppm で警告、ピーク 1,100 ppm）・休憩検知・`recorded_via = vehicle_sensor` は、すべてクライアント内の固定式・合成値。実テレマティクス／冷凍機／環境センサーとは接続せず、バックエンドにも送信しない。温度目標や CO2 目安の数値はデモ用に置いた仮の値で、積載品目別の冷凍車温度管理基準、食品衛生・労働安全・車内換気などの法令・業界基準、実センサーの精度・応答特性に基づいて設定したものではない。
+- **影響**: 画面は実車のライブ状態に見えるが、実際の運行判断・温度管理・換気・安全判断には使えない。数値をそのまま製品要件・KPI・安全基準として引用すると誤解を招く。
+- **対応方針**: デモでは画面内の「合成データ」「地図は模式図です」「実際の道路形状・方位とは異なります」表記と免責文を維持する。実データ化する場合は、事前に (1) 車載機／冷凍機／環境センサーの取得経路と精度・更新周期、(2) 積載品目・顧客契約に応じた温度帯と許容逸脱時間、(3) CO2 閾値の根拠（測定位置・換気条件・基準値）、(4) 地図・経路データの利用許諾（OpenStreetMap 等）を一次情報で確認し、`docs/restpilot-v2-research.xlsx` と仕様を更新する。実データなしで数値だけを変更・外部説明しない。
 
 ---
 

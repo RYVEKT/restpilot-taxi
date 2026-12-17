@@ -105,6 +105,13 @@ export default function HomeScreen() {
           caption="PCブラウザ向けの配車ダッシュボードを開く"
           onPress={() => router.push('/fleet')}
         />
+        <RoleCard
+          index="04"
+          testID="role-simulation"
+          title="運行シミュレーション"
+          caption="地図・走行アニメ・温度/CO2連動"
+          onPress={() => router.push('/simulation')}
+        />
       </View>
 
       <View style={styles.featureCard}>

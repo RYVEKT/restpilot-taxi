@@ -1,0 +1,289 @@
+import Svg, { Circle, G, Path, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import { FREE_FLOW_MINUTES, STOPS } from '@/lib/planner';
+import {
+  SIM_ROUTE_POINTS,
+  SIM_REST_STOP,
+  routePointAt,
+  routePointsUpTo,
+  type SimulationSnapshot,
+} from '@/lib/simulation';
+import { colors, monoFont } from '@/lib/theme';
+
+const MAP_VIEWBOX = { width: 800, height: 460 };
+const MAP_LAND = '#F5F2E9';
+const MAP_SEA = '#E5EEE9';
+const MAP_COAST = '#CADBD2';
+const MAP_GRID = '#EBE7DC';
+const MAP_ROAD = '#E7E2D5';
+const MAP_ROUTE_BASE = '#BFD6C8';
+
+function pointsString(points: { x: number; y: number }[]): string {
+  return points.map((point) => `${point.x},${point.y}`).join(' ');
+}
+
+function stopFraction(minutesFromStart: number): number {
+  return minutesFromStart / FREE_FLOW_MINUTES;
+}
+
+function StopMarker({
+  id,
+  x,
+  y,
+  labelBelow,
+  passed,
+  isRestStop,
+}: {
+  id: string;
+  x: number;
+  y: number;
+  labelBelow: boolean;
+  passed: boolean;
+  isRestStop: boolean;
+}) {
+  const labelY = labelBelow ? y + 33 : y - 28;
+  return (
+    <G>
+      {isRestStop ? (
+        <Circle cx={x} cy={y} r={20} fill="none" stroke={colors.accent} strokeWidth={1.5} strokeDasharray="4 4" opacity={0.55} />
+      ) : null}
+      <Circle
+        cx={x}
+        cy={y}
+        r={12}
+        fill={passed ? colors.accent : colors.surface}
+        stroke={passed ? colors.accent : colors.lineStrong}
+        strokeWidth={2}
+      />
+      <SvgText
+        x={x}
+        y={y + 4.5}
+        textAnchor="middle"
+        fontSize={12}
+        fontWeight="800"
+        fill={passed ? colors.accentInk : colors.ink}
+      >
+        {id}
+      </SvgText>
+      <SvgText
+        x={x}
+        y={labelY}
+        textAnchor="middle"
+        fontSize={11.5}
+        fontWeight="700"
+        fill={isRestStop ? colors.accent : colors.sub}
+      >
+        {`${id}地点${isRestStop ? '・休憩' : ''}`}
+      </SvgText>
+    </G>
+  );
+}
+
+export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
+  const allPoints = pointsString(SIM_ROUTE_POINTS);
+  const traveledPoints = pointsString(routePointsUpTo(snapshot.routeFraction));
+  const truck = routePointAt(snapshot.routeFraction);
+  const restStop = STOPS.find((stop) => stop.id === SIM_REST_STOP);
+  const stopPositions = STOPS.map((stop) => {
+    const point = routePointAt(stopFraction(stop.minutes_from_start));
+    return { ...stop, point };
+  });
+
+  return (
+    <Svg
+      width="100%"
+      height="100%"
+      viewBox={`0 0 ${MAP_VIEWBOX.width} ${MAP_VIEWBOX.height}`}
+      preserveAspectRatio="xMidYMid meet"
+      accessibilityLabel="東京から静岡までの合成ルートマップ"
+    >
+      <Rect x={0} y={0} width={MAP_VIEWBOX.width} height={MAP_VIEWBOX.height} fill={MAP_LAND} />
+
+      {/* faint map grid */}
+      {[160, 320, 480, 640].map((x) => (
+        <Path key={`v${x}`} d={`M ${x} 0 V 460`} stroke={MAP_GRID} strokeWidth={1} opacity={0.65} />
+      ))}
+      {[115, 230, 345].map((y) => (
+        <Path key={`h${y}`} d={`M 0 ${y} H 800`} stroke={MAP_GRID} strokeWidth={1} opacity={0.65} />
+      ))}
+
+      {/* sea and coastline */}
+      <Path
+        d="M 0 356 C 90 334 168 350 246 374 C 330 400 408 372 492 354 C 574 337 660 350 800 336 L 800 460 L 0 460 Z"
+        fill={MAP_SEA}
+      />
+      <Path
+        d="M 0 356 C 90 334 168 350 246 374 C 330 400 408 372 492 354 C 574 337 660 350 800 336"
+        fill="none"
+        stroke={MAP_COAST}
+        strokeWidth={2}
+      />
+
+      {/* secondary roads */}
+      <Path
+        d="M 40 282 C 170 250 310 272 470 282 C 590 290 700 252 780 222"
+        fill="none"
+        stroke={MAP_ROAD}
+        strokeWidth={7}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M 230 52 C 330 102 450 122 590 102 C 660 92 730 96 790 122"
+        fill="none"
+        stroke={MAP_ROAD}
+        strokeWidth={5}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M 612 50 C 572 150 612 240 682 330"
+        fill="none"
+        stroke={MAP_ROAD}
+        strokeWidth={5}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M 90 70 C 170 120 260 135 350 130"
+        fill="none"
+        stroke={MAP_ROAD}
+        strokeWidth={4}
+        strokeLinecap="round"
+      />
+
+      {/* labels */}
+      <SvgText x={168} y={426} textAnchor="middle" fontSize={12.5} fill="#8EACA0" letterSpacing={1.2} fontWeight="600">
+        駿河湾（合成マップ）
+      </SvgText>
+      <SvgText x={782} y={442} textAnchor="end" fontSize={9.5} fill="#A4B8AF">
+        実際の道路形状・方位とは異なります
+      </SvgText>
+
+      {/* route casing and base */}
+      <Polyline
+        points={allPoints}
+        fill="none"
+        stroke={colors.surface}
+        strokeWidth={13}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Polyline
+        points={allPoints}
+        fill="none"
+        stroke={MAP_ROUTE_BASE}
+        strokeWidth={7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Polyline
+        points={traveledPoints}
+        fill="none"
+        stroke={colors.accent}
+        strokeWidth={7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+
+      {/* departure and destination */}
+      <Circle cx={92} cy={188} r={9} fill={colors.surface} stroke={colors.accent} strokeWidth={3} />
+      <Circle cx={92} cy={188} r={3} fill={colors.accent} />
+      <SvgText x={92} y={143} textAnchor="middle" fontSize={15} fontWeight="800" fill={colors.ink}>
+        東京
+      </SvgText>
+      <SvgText x={92} y={159} textAnchor="middle" fontSize={10.5} fill={colors.sub}>
+        07:00 出発
+      </SvgText>
+
+      <Circle
+        cx={706}
+        cy={300}
+        r={snapshot.phase === 'arrived' ? 11 : 9}
+        fill={snapshot.phase === 'arrived' ? colors.accent : colors.surface}
+        stroke={colors.accent}
+        strokeWidth={3}
+      />
+      <SvgText x={706} y={252} textAnchor="middle" fontSize={15} fontWeight="800" fill={colors.ink}>
+        静岡
+      </SvgText>
+      <SvgText x={706} y={268} textAnchor="middle" fontSize={10.5} fill={colors.sub}>
+        10:20 到着予定
+      </SvgText>
+
+      {/* rest-stop candidates */}
+      {stopPositions.map((stop) => {
+        const fraction = stopFraction(stop.minutes_from_start);
+        return (
+          <StopMarker
+            key={stop.id}
+            id={stop.id}
+            x={stop.point.x}
+            y={stop.point.y}
+            labelBelow={stop.id !== 'A'}
+            passed={snapshot.routeFraction >= fraction - 1e-9}
+            isRestStop={stop.id === SIM_REST_STOP}
+          />
+        );
+      })}
+
+      {/* rest stop window annotation */}
+      {restStop && snapshot.simMinute >= 20 && snapshot.simMinute < 80 ? (
+        <G>
+          <Rect
+            x={stopPositions[0].point.x - 37}
+            y={stopPositions[0].point.y + 40}
+            width={74}
+            height={22}
+            rx={11}
+            fill={colors.accentSoft}
+            stroke={colors.accentLine}
+            strokeWidth={1}
+          />
+          <SvgText
+            x={stopPositions[0].point.x}
+            y={stopPositions[0].point.y + 55}
+            textAnchor="middle"
+            fontSize={10.5}
+            fontWeight="700"
+            fill={colors.accent}
+          >
+            休憩 07:20-08:20
+          </SvgText>
+        </G>
+      ) : null}
+
+      {/* moving truck marker */}
+      <G transform={`translate(${truck.x} ${truck.y})`}>
+        {snapshot.parkingBrake ? (
+          <Circle r={26} fill="none" stroke={colors.accent} strokeWidth={2} opacity={0.22} />
+        ) : null}
+        <G transform={`rotate(${truck.angleDeg})`}>
+          <Circle r={19} fill={colors.surface} stroke={colors.accentLine} strokeWidth={1.5} />
+          <G transform="translate(-18 -11)">
+            <Rect x={0} y={2} width={23} height={15} rx={3} fill={colors.accent} />
+            <Rect x={4} y={5} width={3.5} height={8} rx={1.2} fill={colors.surface} opacity={0.32} />
+            <Path d="M 23 6 L 30 6 L 35 11 L 35 17 L 23 17 Z" fill={colors.accent} />
+            <Rect x={25} y={8} width={5} height={5} rx={1} fill={colors.accentSoft} />
+            <Circle cx={7} cy={18} r={3.4} fill={colors.ink} />
+            <Circle cx={7} cy={18} r={1.2} fill={colors.surfaceMuted} />
+            <Circle cx={27} cy={18} r={3.4} fill={colors.ink} />
+            <Circle cx={27} cy={18} r={1.2} fill={colors.surfaceMuted} />
+          </G>
+        </G>
+      </G>
+
+      {/* fixed simulation clock pill (avoids colliding with map labels) */}
+      <G transform="translate(712 30)">
+        <Rect x={-44} y={-12} width={88} height={24} rx={12} fill={colors.surface} stroke={colors.line} strokeWidth={1} />
+        <SvgText
+          x={0}
+          y={4}
+          textAnchor="middle"
+          fontSize={11.5}
+          fontWeight="700"
+          fill={colors.ink}
+          fontFamily={monoFont}
+        >
+          {snapshot.clock}
+        </SvgText>
+      </G>
+    </Svg>
+  );
+}

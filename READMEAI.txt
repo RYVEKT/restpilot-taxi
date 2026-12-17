@@ -12,7 +12,7 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
 1. このファイル（READMEAI.txt）… 全体像・不変条件・作業手順
 2. docs/SPEC.md … 実装に基づく仕様書（バックエンド／モバイル／API／データモデル）
 3. LAST_SESSION_LOG.md … 直前セッションの作業内容・検証結果・現状・未解決事項
-4. PROBLEMS.md … 既知の問題・制約・要確認事項（ID: P-01〜P-17）
+4. PROBLEMS.md … 既知の問題・制約・要確認事項（ID: P-01〜P-18）
 5. docs/how-to-use.md … 起動方法・画面の操作手順・API・トラブル対処
 6. mobile/AGENTS.md … Expo SDK 58 での変更ルール（mobile を触る前に必ず読む）
 
@@ -32,11 +32,13 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
   - mobile/ … Expo SDK 58 + expo-router + React Native + TypeScript（Android 優先、Web も可）
   - docs/ … 仕様書・使い方・進化構想・PDF・Excel
 - 画面:
-  - / … ロール選択（ドライバー 01 / ドライバー 02 / 配車担当者）
+  - / … ロール選択（ドライバー 01 / ドライバー 02 / 配車担当者 / 運行シミュレーション）
   - /driver?id=demo-01 または demo-02 … ドライバー画面
   - /fleet … 配車ダッシュボード（PC ブラウザ向け）
-- 現状: 実験版として動作。バックエンド 102 テスト・モバイル計算 7 テスト合格、型チェック合格、
-  Web エクスポート成功。Git は初回コミット 3430956 の上に未コミット変更あり（2026-12-18 時点）。
+  - /simulation … 運行シミュレーション（合成マップ・走行アニメ・荷室温度/CO2、API/DB 不使用）
+- 現状: 実験版として動作。バックエンド 102 テスト・モバイル 13 テスト（planner 7 + simulation 6）合格、
+  Lint・型チェック合格、Web エクスポート成功、Playwright（リポジトリ外）で画面確認・コンソールエラー 0。
+  Git HEAD は 762e4f2（origin/main と同期）で、その上に未コミット変更あり（2026-12-18 時点）。
   Push はユーザーの承認前に行わないこと。
 
 重要: このアプリは実験用であり、実際の運行判断・運転の可否の判断には使えない。
@@ -81,6 +83,12 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
     - POST /api/rests は parked_confirmed=true（StrictBool）必須。二重記録・時間帯重複は 409、
       同一ドライバーの既存実績と半開区間 [start, end) で重複判定。recorded_via は manual / vehicle_sensor。
     - 端末の sleep モード・出発前体調チェックはサーバーへ送らない。
+(8) 運行シミュレーションはクライアント内の合成データのみ
+    - /simulation の地図・走行状態・荷室温度・CO2・イベントは mobile/src/lib/simulation.ts の合成値。
+      バックエンド API・DB に送信・保存しない（GET /health で接続バッジを更新するだけ）。
+    - 地図は模式図（実道路形状・方位と異なる）。温度目標 2〜6°C・CO2 目安 1,000 ppm 等はデモ用の仮の値で、
+      実際の冷凍車温度管理基準・車内 CO2 基準・実センサー仕様ではない（PROBLEMS.md P-18）。
+    - 画面の「合成データ」「地図は模式図です」等の表記と免責文を消さない。
 
 ----------------------------------------------------------------
 3. 触ってはいけないもの・作業範囲
@@ -103,7 +111,13 @@ Japanese 文字化け対策: PowerShell の既定 cp932 で日本語を扱うと
   .\.venv\Scripts\python.exe -X utf8 <script.py>
 のように -X utf8 を付ける。シェルに日本語を直接書き込むのも避ける。
 
+注意: PowerShell を開いた直後は C:\Users\kojim にいる。必ず最初に
+  Set-Location C:\Users\kojim\aiaii\unten\restpilot-v2
+を実行してから下のコマンドを実行する（別の場所に置いた場合は読み替え）。
+Set-Location backend / mobile のあと、次に別の場所へ移るときはパスに注意する。
+
 【バックエンド初期化・起動】
+Set-Location C:\Users\kojim\aiaii\unten\restpilot-v2
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 Set-Location backend
@@ -113,8 +127,8 @@ Set-Location backend
 - /health: http://127.0.0.1:8000/health
 - Swagger UI: http://127.0.0.1:8000/docs
 - DB を作り直す場合（サーバー停止後）:
-    Remove-Item backend\restpilot.db
-    Set-Location backend; ..\.venv\Scripts\python.exe -m app.seed
+    Remove-Item C:\Users\kojim\aiaii\unten\restpilot-v2\backend\restpilot.db
+    Set-Location C:\Users\kojim\aiaii\unten\restpilot-v2\backend; ..\.venv\Scripts\python.exe -m app.seed
 - シード出力（正常時）:
     シード完了（サンプル計画を追加しました）: 企業=1 ドライバー=2 計画=1 休憩記録=1
   （2 回目以降は「既存データを維持しました」）。
@@ -122,15 +136,16 @@ Set-Location backend
   自動作成する。サンプル計画は app.seed 実行時のみ追加される。
 
 【バックエンドテスト】
-Set-Location backend
+Set-Location C:\Users\kojim\aiaii\unten\restpilot-v2\backend
 ..\.venv\Scripts\python.exe -m pytest -q
 期待: 102 passed（test_api 66 / test_planner 12 / test_traffic 24）。Starlette/httpx の警告 1 件は既知。
 
 【モバイル（Expo）】
-Set-Location mobile
+Set-Location C:\Users\kojim\aiaii\unten\restpilot-v2\mobile
 npm.cmd install
+npm.cmd run lint           # expo lint（eslint / eslint-config-expo）
 npm.cmd run typecheck        # tsc --noEmit
-npm.cmd test                 # tsx --test src/lib/planner.test.ts（7 件）
+npm.cmd test                 # tsx --test src/lib/planner.test.ts src/lib/simulation.test.ts（13 件）
 npm.cmd start                # Expo Go / 開発サーバー
 npm.cmd run web              # Web 開発
 npm.cmd run export:web       # mobile/dist に静的出力
@@ -139,10 +154,11 @@ npm.cmd run export:web       # mobile/dist に静的出力
 1) backend を :8000 で起動
 2) ルートで: .\.venv\Scripts\python.exe -m http.server 5599 --bind 127.0.0.1 --directory mobile\dist
 3) ブラウザで http://127.0.0.1:5599/ を開く
-   ドライバー: /driver?id=demo-01 または demo-02、配車担当者: /fleet
+   ドライバー: /driver?id=demo-01 または demo-02、配車担当者: /fleet、シミュレーション: /simulation
    （既定 API URL は http://127.0.0.1:8000。変える場合は EXPO_PUBLIC_API_URL）
 4) Playwright 手動確認スクリプトが残っていれば利用可能:
-   C:\Users\kojim\AppData\Local\Temp\opencode\shoot-restpilot.cjs
+   C:\Users\kojim\AppData\Local\Temp\opencode\shoot-restpilot.cjs（ドライバー/配車）
+   C:\Users\kojim\AppData\Local\Temp\opencode\shoot-simulation.cjs（シミュレーション）
    （旧 restpilot の playwright モジュールを利用。一時フォルダなので無ければ再作成する）
 5) 確認後はバックエンド・静的サーバーを停止し、DB をクリーンに戻す。
 
@@ -150,6 +166,9 @@ npm.cmd run export:web       # mobile/dist に静的出力
 - LibreOffice は無い。Excel COM（Excel.Application）が利用可能。
 - PDF 生成スクリプト: C:\Users\kojim\AppData\Local\Temp\opencode\make_restpilot_pdf.py
   実行: .\.venv\Scripts\python.exe -X utf8 make_restpilot_pdf.py
+  注意: 現行 PDF（v2.1・11 ページ）は 2026-12-18 時点の内容で、運行シミュレーションと
+  モバイル 13 テストを反映済み。画面・数値・テスト件数を変えた場合は同スクリプト内の
+  該当箇所も更新して再生成すること。
 - Excel 生成: C:\Users\kojim\AppData\Local\Temp\opencode\make_research_xlsx.py（Excel COM で再計算）
 - 生成後は pypdf / pypdfium2 でページ数・描画・文字化けを確認する。
 
@@ -169,6 +188,8 @@ X-Demo-Identity ヘッダー:
               6.2m / 3.1m / 4,000kg / 冷凍機あり
               センサー: A地点付近、停車中、07:25 から停車、検知休憩 A 07:25〜08:25（available）
   dispatcher … 配車担当者。GET /api/fleet/overview のみ利用可能。
+  /simulation … 上記いずれの認証も不要。デモ車両 veh-02 と同名の「中型冷凍トラック 02」を
+                クライアント内の合成値で表示（API の車両データは取得しない）。
 
 権限:
   - ヘッダーなし・空・未知 ID → 401
@@ -210,16 +231,20 @@ mobile/
   AGENTS.md             Expo SDK 58 ルール（Expo API は公式 v58 ドキュメントを確認、expo-router 使用、
                         lint/typecheck 実行、native ディレクトリを手編集しない、Expo Go は同梱モジュールのみ）
   app.json              userInterfaceStyle: "light"、scheme restpilot など
-  package.json          scripts: start / web / typecheck / test / export:web
+  package.json          scripts: start / web / typecheck / test / lint / export:web、react-native-svg、eslint
+  eslint.config.js      eslint-config-expo/flat の設定（dist を無視）
   src/
     app/_layout.tsx     Stack レイアウト、StatusBar dark
-    app/index.tsx       ホーム（ロール選択）、起動時 checkHealth()
+    app/index.tsx       ホーム（ロール選択 4 カード）、起動時 checkHealth()
     app/driver.tsx      ドライバー画面（VehicleCard → 01 → 02 → 03 → 04 → 履歴）
-    app/fleet.tsx       配車ダッシュボード（PC 向け、幅 820px 以上で 2 カラム）
+    app/fleet.tsx       配車ダッシュボード（PC 向け、幅 820px 以上で 2 カラム、「ライブ運行デモ」リンク）
+    app/simulation.tsx  運行シミュレーション画面（ヒーロー、地図、車両、温度/CO2、ログ、サマリー）
     components/VehicleCard.tsx  車両（車台）・センサーカード
     components/RouteStrip.tsx   ルート図（出発→A→B→C→到着、選択地点を強調）
+    components/SimulationMap.tsx 合成マップ（react-native-svg、800×460 viewBox、トラック移動）
     components/ui.tsx   Screen, Card, Badge, ModeBadge, Btn, Chip, FieldLabel, Hint, Bullet, Divider, DemoBanner など
     lib/planner.ts      オフライン用に写した提案ロジック（FREE_FLOW_MINUTES=140、STOPS、mockEta、defaultParking）
+    lib/simulation.ts   運行シミュレーションの決定論的計算（フェーズ、温度、CO2、ルート、12 イベント）
     lib/offline.ts      オフライン用インメモリモック（OFFLINE_DRIVERS / OFFLINE_VEHICLES / plans / local* 関数）
     lib/client.ts       API クライアント（rawRequest タイムアウト 4 秒、checkHealth 2.5 秒、tryNetwork、useApiMode）
     lib/types.ts        DriverId, ParkingStatus, RecordedVia, PlanRequest, SavedPlan, VehicleInfo など
@@ -227,20 +252,21 @@ mobile/
     lib/format.ts       formatDuration, feedbackLabel, formatTimestamp
     lib/errors.ts       ApiError, errorMessage
     lib/planner.test.ts node:test による計算ロジック 7 テスト
+    lib/simulation.test.ts node:test によるシミュレーション計算 6 テスト
 
 docs/
   SPEC.md                         仕様書（このリポジトリの実装仕様。最初に読む）
   how-to-use.md                   起動・画面操作・API・モック範囲・トラブルの使い方
   vehicle-linked-evolution.md     車両・センサー連携の進化構想
   README.md                       ドキュメント索引
-  restpilot-v2-spec-proposal-poc.pdf   仕様・提案・POC フロー（11 ページ）
+  restpilot-v2-spec-proposal-poc.pdf   仕様・提案・POC フロー（v2.1・11 ページ、2026-12-18 時点。運行シミュレーション・モバイル 13 テストを反映）
   restpilot-v2-research.xlsx      調査・試算・出典（6 シート、仮説・要確認含む）
 
 ルート:
   README.md              入口・起動方法・ルール概要・ドキュメントリンク
   READMEAI.txt           このファイル（AI 引き継ぎ用）
   LAST_SESSION_LOG.md    セッションログ（追記式、冒頭に現在の状態と未解決事項）
-  PROBLEMS.md            既知の問題・制約一覧（P-01〜P-17、状態・証拠・対応方針）
+  PROBLEMS.md            既知の問題・制約一覧（P-01〜P-18、状態・証拠・対応方針）
   .gitignore             .venv/, node_modules/, dist/, *.db, .env, __pycache__ 等を無視
 
 ----------------------------------------------------------------
@@ -254,6 +280,9 @@ docs/
 - schema・API・models を変えたら backend/tests を追加・更新し、全テストを実行。
 - モバイルを触る前に mobile/AGENTS.md を読む。Expo SDK 58 では API 名・挙動が変わっているため、
   公式ドキュメント v58 を確認してから書く。native dirs（ios/ android/）は手編集しない。
+- モバイル変更後は lint（npm.cmd run lint）・typecheck・test を実行する。
+- 運行シミュレーションの表示・数値を変える場合は mobile/src/lib/simulation.ts と
+  simulation.test.ts を更新し、合成データ・模式図である旨の表記を維持する（P-18）。
 - UI はオフホワイト背景・near-black 文字・落ち着いた緑 1 色（#2F6B50）・広い余白・細い境界線。
   影やダークモード、マーケティング調の誇張は入れない。日本語 UI、合成データ表示を維持。
 - 健康データを API/DB に追加しない。extra="forbid" を緩めない。
@@ -273,20 +302,21 @@ docs/
 - P-08: 運行日・日付なし。日付跨ぎの休憩は 422。重複判定は同一ドライバーの HH:MM のみ。
 - P-09: オフラインはメモリのみ。永続化・同期なし。
 - P-10: TomTom は 1 回の ETA で 2 リクエスト、固定座標、scenario_delay 無視。
-- P-11: オフライン・UI・E2E の自動テストなし。Playwright はリポジトリ外の一時スクリプト。
+- P-11: オフライン・UI・E2E の自動テストなし（planner 7 件・simulation 計算 6 件の単体テストのみ）。Playwright はリポジトリ外の一時スクリプト。
 - P-12: 計画に advance_minutes / parking / alternatives を保存していない。
 - P-13: .env 自動読込なし（ドキュメントは修正済み、コードは未対応）。
 - P-14: 作成 API は 200 を返す。モック ETA の scenario_delay は 0〜60 に黙ってクランプ。
 - P-15: 車両割当は 1:1 固定。割当変更 API・交代履歴なし。
 - P-16: POST /api/plans にべき等性なし。再送で重複作成。
 - P-17: 料金・規約・法規・外部 API・KPI は一次情報で未確認。契約・投資判断前に確認必須。
+- P-18: 運行シミュレーションの地図・温度・CO2 は合成値。実テレマティクス・冷凍車温度管理基準・車内 CO2 基準ではない。
 
 ----------------------------------------------------------------
 9. セッション終了時のルーティン
 ----------------------------------------------------------------
 1. 変更後に必ず実行:
    - backend/ で ..\.venv\Scripts\python.exe -m pytest -q
-   - mobile/ で npm.cmd run typecheck と npm.cmd test
+   - mobile/ で npm.cmd run lint、npm.cmd run typecheck、npm.cmd test
    - 必要なら npm.cmd run export:web とブラウザ確認
 2. LAST_SESSION_LOG.md:
    - 冒頭の「現在の状態」「未解決事項・次の優先順位」を最新化する。

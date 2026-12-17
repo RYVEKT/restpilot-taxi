@@ -7,27 +7,114 @@
 ## 現在の状態（2026-12-18 時点）
 
 - **リポジトリ**: `restpilot-v2`（private: `ryumakojima/restpilot-v2`）
-- **ブランチ / HEAD**: `main` 相当、`3430956`（Initial RestPilot v2 experiment: Expo app + FastAPI backend）の上に**未コミット変更あり**。コミット・Push はユーザー承認前なので未実施。
+- **ブランチ / HEAD**: `main`、`762e4f2`（Add vehicle/sensor linkage, UI refresh, and Japanese docs。`origin/main` と同期）の上に**未コミット変更あり**（運行シミュレーション追加・ドキュメント更新・Lint 設定・PowerShell パス注記）。コミット・Push はユーザー承認前なので未実施。
 - **動作確認**:
   - バックエンド: `pytest -q` → **102 passed, 1 warning**（test_api 66 / test_planner 12 / test_traffic 24）
-  - モバイル: `npm run typecheck` 合格、`npm test` → **7 passed**
-  - Web 静的ビルド: `npm run export:web` 成功。Playwright による画面スクリーンショット・コンソールエラー確認済み（エラー 0、一時スクリプト）
+  - モバイル: `npm run lint` 通過（0 errors / 0 warnings）、`npm run typecheck` 合格、`npm test` → **13 passed**（planner 7 + simulation 6）
+  - Web 静的ビルド: `npm run export:web` 成功。Playwright（リポジトリ外の一時スクリプト）で画面確認: 運行シミュレーション（再生・CO2 警告・休憩・温度警告・到着・遷移・モバイル幅）とドライバー/配車フロー（クリーン DB で再確認）ともにコンソールエラー 0
   - 環境: Python 3.11.9（`.venv` はリポジトリルート）、Node.js v24.19.0 / npm 11.17.0
-- **DB**: `backend/restpilot.db` はクリーンなシード状態に戻し済み（企業=1 ドライバー=2 計画=1 休憩記録=1、サンプル計画は `demo-02` のみ）。Git 無視対象。
+- **DB**: `backend/restpilot.db` はクリーンなシード状態（企業=1 ドライバー=2 車両=2 計画=1 休憩記録=1、サンプル計画は `demo-02` のみ）。Git 無視対象。
 - **サーバー**: バックエンド・Web 静的サーバーとも停止済み。
-- **ドキュメント**: `READMEAI.txt`、`docs/SPEC.md`、`LAST_SESSION_LOG.md`、`PROBLEMS.md`、`docs/README.md`、`README.md`、`docs/how-to-use.md`、`docs/vehicle-linked-evolution.md`、`docs/restpilot-v2-spec-proposal-poc.pdf`（2026-12-18 更新）、`docs/restpilot-v2-research.xlsx` を整備済み。
-- **既知の問題**: `PROBLEMS.md` に P-01〜P-17 を記録。うち P-01〜P-03（オンライン／オフライン planner の細部差異）、P-04（DB マイグレーションなし）、P-13（`.env` 自動読込なし）などは未解決（ドキュメントは実態に合わせて修正済み）。
+- **ドキュメント**: `READMEAI.txt`、`docs/SPEC.md`（2.1）、`docs/how-to-use.md`、`PROBLEMS.md`（P-01〜P-18）、`docs/README.md`、`README.md`、`LAST_SESSION_LOG.md` を更新済み。`docs/restpilot-v2-spec-proposal-poc.pdf` も再生成済み（v2.1・11 ページ、運行シミュレーションとモバイル 13 テストを反映、pypdfium2 で描画確認）。Excel は変更なし。
+- **既知の問題**: `PROBLEMS.md` に P-01〜P-18。P-18（運行シミュレーションの地図・温度・CO2 は合成値で実データや基準に基づかない）を追加、P-11（UI/E2E テストなし）を更新。
 
 ## 未解決事項・次の優先順位
 
 1. **planner 差異の統一（P-01〜P-03）**: 日付跨ぎの `delivery_conflict`、`H:MM` 許容、`replan` 時の `delivery_conflict`／理由文をバックエンドかオフラインのどちらかに統一し、境界ケースのテストを追加する。
 2. **本番相当の基盤設計**: 認証・テナント分離・監査ログ（P-05）、DB マイグレーション（P-04）、運行日・日付跨ぎ（P-08）を設計・実装する。それまでローカル専用（`127.0.0.1`）を維持し、インターネットに公開しない。
-3. **実テレマティクス／デジタコ連携（P-06, P-07, P-15）**: 1〜2 社・2〜3 台の実証パートナーを想定し、車両データの取得経路（テレマティクス API／デジタコ CSV・API／ゲートウェイ）を確認する。休憩検知の判定ロジックと `recorded_via` のサーバー検証を設計する。車両割当の 1:1 固定（P-15）の解除も検討する。
+3. **実テレマティクス／デジタコ連携（P-06, P-07, P-15）**: 1〜2 社・2〜3 台の実証パートナーを想定し、車両データの取得経路（テレマティクス API／デジタコ CSV・API／ゲートウェイ）を確認する。休憩検知の判定ロジックと `recorded_via` のサーバー検証を設計する。車両割当の 1:1 固定（P-15）の解除も検討する。運行シミュレーションを実データ化する場合は P-18 の確認事項（センサー精度、温度帯・CO2 閾値の根拠、地図ライセンス等）を先に整理する。
 4. **Health Connect 実機確認**: Android の開発ビルドで b.ring G2 の睡眠データを端末内取得（`react-native-health-connect`）。健康データは端末外に出さない。
 5. **TomTom 実キーでの動作確認（P-10, P-17）**: 無料枠・料金・利用規約を一次情報で確認。1 回の ETA 取得で 2 リクエスト消費すること、固定座標、`scenario_delay` 無視を把握した上で検証する。
 6. **一次情報の確認（P-17）**: 料金・法規・外部データ（TomTom、JARTIC、NEXCO 中日本、b.ring、デジタコ各社、改善基準告示、駐車場・休憩施設、KPI 前提）を公式情報・契約窓口で確認し、`docs/restpilot-v2-research.xlsx` を更新する。専門家（法務・労務）の確認が必要。
-7. **テスト拡充（P-11）**: オフライン実装の単体テスト、画面のコンポーネントテスト、E2E（Playwright 等）をリポジトリ内に追加する。
-8. **ユーザー承認後**: 未コミット変更のコミットと Push（`ryumakojima` アカウントを使用）。
+7. **テスト拡充（P-11）**: オフライン実装の単体テスト、画面のコンポーネントテスト、E2E（Playwright 等）をリポジトリ内に追加する。現在の自動テストは計算ロジック 13 件（planner 7 + simulation 6）のみ。
+8. **ドキュメント**: 仕様・提案 PDF は v2.1（2026-12-18 時点、運行シミュレーション反映済み）に更新済み。今後画面や数値を追加したら `make_restpilot_pdf.py` を更新して再生成する。
+9. **ユーザー承認後**: 未コミット変更のコミットと Push（`ryumakojima` アカウントを使用）。
+
+---
+
+## 2026-12-18 セッション（運行シミュレーション画面の追加・UI 微調整）
+
+### 目的
+
+1. 埋め込み地図・トラック走行アニメーション・荷室温度/CO2 警告を 1 画面で連続して見せる運行シミュレーション（`/simulation`）を追加する（参考: <https://syrentre.fyi/jishu/> のようなダッシュボード体験。段階的なフォーム画面にしない）。
+2. 併せてホーム・配車ダッシュボードからの導線、モバイル Lint 設定、既存画面の細部修正、ドキュメント更新を行う。
+
+### 実施内容
+
+#### 1. 運行シミュレーション（クライアント内の合成デモ）
+
+- `mobile/src/lib/simulation.ts` を新規追加。決定論的な純粋関数で 0〜200 分（07:00〜10:20）のタイムライン、4 フェーズ（出発・走行 0〜20 / A地点で休憩 20〜80 / 再出発・走行 80〜165 / 温度調整・到着 165〜200）、12 件のイベント、合成マップ用のルート点列・補間・部分パスを生成。
+  - 休憩中（20〜80 分）は走行進捗を止め、到着 200 分で `routeFraction = 1`。
+  - 荷室温度: 4.2→5.0°C（0〜160 分）→ 7.2°C（160〜170 分、6°C 超で「温度を下げましょう」）→ 4.4°C（190 分以降）。冷凍機は 165〜188 分未満「強運転」。
+  - CO2: 620→1,100 ppm（0〜18 分、1,000 ppm 以上で換気警告）、1,100 ppm 維持（18〜22 分）、窓開けで 650 ppm まで低下（22〜32 分、22〜80 分は `windowOpen`）、休憩後は 900 ppm まで緩やかに上昇。`SIM_CO2_WARN_PPM = 1000`。
+  - 休憩実績は 20 分で停車検知、80 分で休憩 07:20〜08:20・`recorded_via = vehicle_sensor` として確定。
+- `mobile/src/components/SimulationMap.tsx` を新規追加（`react-native-svg` 15.16.0）。800×460 viewBox の合成マップ（陸地・海・海岸線・グリッド・道路・ベースルート・走行済みルート・A/B/C マーカー・目的地・進行方向へ回転するトラック・右上固定の時刻ピル・「地図は模式図です」「実際の道路形状・方位とは異なります」表記）。
+- `mobile/src/app/simulation.tsx` を新規追加。1 画面のダッシュボード:
+  - ヒーロー（デモ時刻、アラートタグ、現在地、再生/一時停止/最初から、1x/2x/4x、進捗バー、フェーズカード 4 枚）
+  - 地図カード（現在地・走行時間・速度）、車両カード（中型冷凍トラック 02、バイタル）、アラートバナー、荷室温度/CO2 ゲージカード、イベントログ（12 件、行押下でジャンプ＋一時停止）、運行サマリー（計画と車両センサー（モック））
+  - フッターリンク（`/driver?id=demo-02`・`/fleet`）と合成データ免責。
+  - 再生は 50ms 間隔・実時間 60 秒（1x）。到着で自動停止し「もう一度再生」。フェーズカード押下は開始時刻へ移動して再生継続、イベント行押下は移動して一時停止。
+  - 幅 900px 以上で 2 カラム、520px 未満でセンサーカード縦積み。`mapViewport` は `aspectRatio: 800 / 460`。
+- `mobile/src/lib/simulation.test.ts` を新規追加（6 テスト）。`mobile/package.json` の `test` を planner + simulation の 2 ファイル実行に変更。
+- 導線: ホームに `04 運行シミュレーション` カード（testID `role-simulation`）、`/fleet` タイトル横に「ライブ運行デモ」ボタン。
+- 地図・温度・CO2 の数値はすべてデモ用の合成値であり、実データや法令・業界基準ではない旨を画面とドキュメントに明記（`PROBLEMS.md` P-18）。バックエンド・DB は変更なし（`GET /health` のみ呼ぶ）。
+
+#### 2. UI 微調整・Lint
+
+- `SimulationMap.tsx`: 時刻ピルを右上固定にして地点ラベルとの重なりを解消、A地点ラベル位置調整、静岡ラベル・駿河湾/注記ラベルの重なり解消。
+- `simulation.tsx`: CO2 カードのメタ情報を行分割、バッジを「要換気」に、休憩フェーズ説明を「60分休憩・窓開け換気」に、再生コントロールの狭幅配置、フェーズカードの基準幅 140（狭幅で 2 列）、アラートアイコン（アクセントは ✓、警告は !）、イベントログの案内文を「行を押すとその時点で一時停止」に修正。終了状態の判定を `finished` に整理。
+- ホームのシミュレーションカード説明を「地図・走行アニメ・温度/CO2連動」に短縮（モバイルでの不自然な折り返し回避）。
+- `npx expo lint` により ESLint を導入（`mobile/eslint.config.js`、devDependencies に `eslint`・`eslint-config-expo`、`npm run lint` 追加、`dist/*` を無視）。
+  - `driver.tsx`: ドライバー切替を `DriverSession` の `key={identity}` による再マウントに整理し、effect 内の手動 state リセットを削除。
+  - `fleet.tsx`: 初回 `loading = true` とし、更新ボタン押下時に `loading`/`error` を設定する形へ整理（effect 内の同期 setState を回避）。
+- 既存の未コミットだった PowerShell パス注記（`README.md`・`docs/how-to-use.md`・`READMEAI.txt`）もそのまま反映。
+
+#### 3. ドキュメント
+
+- `docs/SPEC.md` 2.1: 役割・画面に `/simulation`、非スコープ（実温度管理・CO2 計測・実地図）、用語、コンポーネント（`react-native-svg`）、4.4 運行シミュレーション仕様（タイムライン・温度/CO2 式・アラート・イベント 12 件・合成マップ・レイアウト）、オフライン・UI・依存・検証結果（13 テスト・Lint・Playwright）・P-18・変更履歴を追加。
+- `docs/how-to-use.md`: 注意書き、概要表、ホームカード表、3.4 運行シミュレーションの見方・操作、関連ファイル、テストコマンドに lint を追加。
+- `READMEAI.txt` / `README.md` / `docs/README.md`: 画面・不変条件・コマンド・ファイル構成・テスト件数・P-18 を更新。
+- `docs/restpilot-v2-spec-proposal-poc.pdf` を再生成（v2.1・11 ページ）。実行画面を 4 画面に、モバイルテストを 13 件に、P-18 と運行シミュレーションの節・デモシナリオ・ファイル一覧を追加。pypdfium2 で描画・テキスト・レイアウト確認済み（生成スクリプトはリポジトリ外の `C:\Users\kojim\AppData\Local\Temp\opencode\make_restpilot_pdf.py`）。
+- `PROBLEMS.md`: P-18 を追加、P-11 に simulation テスト 6 件と UI/E2E 未自動化を追記。
+
+### 検証コマンドと結果（2026-12-18 実施）
+
+```powershell
+# バックエンド
+Set-Location C:\Users\kojim\aiaii\unten\restpilot-v2\backend
+..\.venv\Scripts\python.exe -m pytest -q
+# -> 102 passed, 1 warning
+
+# モバイル
+Set-Location ..\mobile
+npm.cmd run lint       # -> 通過（0 errors, 0 warnings）
+npm.cmd run typecheck  # -> 通過
+npm.cmd test           # -> 13 passed（planner 7 + simulation 6）
+npm.cmd run export:web # -> 成功（mobile/dist）
+```
+
+- Playwright（Chrome、旧 restpilot のモジュールを利用したリポジトリ外の一時スクリプト）:
+  - `shoot-simulation.cjs`: 再生で時計が進むこと、CO2 1,100 ppm 警告、休憩/換気、温度警告（冷凍機強運転）、到着、ホーム→`/simulation`、配車→`/simulation`、モバイル幅で横スクロールなしを確認。コンソールエラー 0。
+  - `shoot-restpilot.cjs`: クリーンな DB でドライバーフロー（提案→保存→実績記録→replan→ETA）と配車ダッシュボードを再確認。コンソールエラー 0（DB 未クリーン時の初回実行で既存実績との時間帯重複による 409 を確認したが、クリーン DB では再現せず）。
+- 確認後、バックエンド（:8000）・Web 静的サーバー（:5599）を停止し、`backend/restpilot.db` を削除して `..\.venv\Scripts\python.exe -X utf8 -m app.seed` で再シード（企業=1 ドライバー=2 車両=2 計画=1 休憩記録=1）。
+
+### 決定事項
+
+- 運行シミュレーションはクライアント内の決定論的合成データのみ（API・DB 不使用、バックエンド変更なし）。地図は模式図、温度・CO2 値はデモ用の仮値とし、実データ・基準と混同させない（P-18）。
+- デモ車両は `demo-02` の `veh-02`（中型冷凍トラック）を題材に、A地点 60 分休憩・07:00〜10:20 のシナリオとする。
+- `react-native-svg` 15.16.0 を Expo SDK 58 互換で追加。Lint は `eslint` + `eslint-config-expo`（`expo lint` が自動設定したもの）を採用。
+
+### 未解決事項 / 次の一手
+
+- 未コミット変更のコミット・Push はユーザー承認後（`ryumakojima` アカウント）。
+- 既存の優先順位（P-01〜P-03 の planner 差異、認証・テナント・DB マイグレーション、実テレマティクス連携、Health Connect、TomTom 実キー、一次情報確認）は継続。
+- 自動テストは計算ロジック 13 件のみ。UI/E2E・オフラインの自動テスト追加は P-11 のまま。
+
+### 変更ファイル
+
+- 新規: `mobile/src/app/simulation.tsx`, `mobile/src/components/SimulationMap.tsx`, `mobile/src/lib/simulation.ts`, `mobile/src/lib/simulation.test.ts`, `mobile/eslint.config.js`
+- 変更: `mobile/package.json`, `mobile/package-lock.json`, `mobile/src/app/index.tsx`, `mobile/src/app/fleet.tsx`, `mobile/src/app/driver.tsx`, `README.md`, `READMEAI.txt`, `docs/SPEC.md`, `docs/how-to-use.md`, `docs/README.md`, `docs/restpilot-v2-spec-proposal-poc.pdf`, `PROBLEMS.md`, `LAST_SESSION_LOG.md`
+- 未コミット。Git は `762e4f2` + 上記変更。
 
 ---
 
