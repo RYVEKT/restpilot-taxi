@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from app.main import create_app
-from app.models import Company, Driver, Plan, RestRecord
+from app.models import Company, Driver, Plan, RestRecord, Vehicle
 from app.seed import seed_database
 from app.traffic import MockTrafficProvider
 from conftest import (
@@ -52,6 +52,7 @@ SAVED_PLAN_KEYS = {
     "delivery_conflict",
     "reasons",
     "created_at",
+    "vehicle",
     "rest_record",
 }
 REST_RECORD_KEYS = {
@@ -61,6 +62,7 @@ REST_RECORD_KEYS = {
     "actual_end_time",
     "rest_minutes",
     "parking_feedback",
+    "recorded_via",
     "created_at",
 }
 FORBIDDEN_KEY_FRAGMENTS = (
@@ -635,6 +637,7 @@ def test_fleet_overview_totals_and_no_health_fields(client: TestClient) -> None:
         "actual_end_time",
         "rest_minutes",
         "parking_feedback",
+        "recorded_via",
         "created_at",
     }
     assert d1["latest_rest"]["actual_start_time"] == "08:55"
@@ -656,7 +659,10 @@ def test_fleet_overview_totals_and_no_health_fields(client: TestClient) -> None:
 def test_fleet_overview_empty_state(client: TestClient) -> None:
     data = client.get("/api/fleet/overview", headers=DISPATCHER_HEADERS).json()
     assert data["totals"] == {"drivers": 2, "plans": 0, "rests": 0}
-    assert data["drivers"] == [
+    assert [
+        {key: value for key, value in driver.items() if key != "vehicle"}
+        for driver in data["drivers"]
+    ] == [
         {
             "id": "demo-01",
             "name": "ドライバー 01",
@@ -674,6 +680,11 @@ def test_fleet_overview_empty_state(client: TestClient) -> None:
             "latest_rest": None,
         },
     ]
+    assert data["drivers"][0]["vehicle"]["id"] == "veh-01"
+    assert data["drivers"][0]["vehicle"]["chassis_number"] == "RP2-DEMO-0001"
+    assert data["drivers"][0]["vehicle"]["telemetry"]["location_label"] == "B地点（デモ）付近"
+    assert data["drivers"][1]["vehicle"]["id"] == "veh-02"
+    assert data["drivers"][1]["vehicle"]["telemetry"]["rest_detected"]["stop_id"] == "A"
 
 
 # ---------------------------------------------------------------------------
@@ -707,6 +718,10 @@ def test_seeded_demo02_sample_in_history_and_fleet(seeded_client: TestClient) ->
     assert record["actual_end_time"] == "08:25"
     assert record["rest_minutes"] == 60
     assert record["parking_feedback"] == "available"
+    assert record["recorded_via"] == "vehicle_sensor"
+    assert plan["vehicle"]["id"] == "veh-02"
+    assert plan["vehicle"]["chassis_number"] == "RP2-DEMO-0002"
+    assert "telemetry" not in plan["vehicle"]
 
     # demo-01 starts empty.
     h1 = seeded_client.get("/api/me/history", headers=DRIVER1_HEADERS).json()
@@ -736,6 +751,7 @@ def test_seed_creates_sample_once_and_is_idempotent(app: Any) -> None:
     with factory() as session:
         assert session.scalar(select(func.count()).select_from(Company)) == 1
         assert session.scalar(select(func.count()).select_from(Driver)) == 2
+        assert session.scalar(select(func.count()).select_from(Vehicle)) == 2
         assert session.scalar(select(func.count()).select_from(Plan)) == 1
         assert session.scalar(select(func.count()).select_from(RestRecord)) == 1
 
@@ -746,5 +762,80 @@ def test_seed_does_not_duplicate_existing_sample(seeded_app: Any) -> None:
     with factory() as session:
         assert session.scalar(select(func.count()).select_from(Company)) == 1
         assert session.scalar(select(func.count()).select_from(Driver)) == 2
+        assert session.scalar(select(func.count()).select_from(Vehicle)) == 2
         assert session.scalar(select(func.count()).select_from(Plan)) == 1
         assert session.scalar(select(func.count()).select_from(RestRecord)) == 1
+
+
+# ---------------------------------------------------------------------------
+# Vehicle / chassis linkage
+# ---------------------------------------------------------------------------
+
+
+def test_my_vehicle_returns_chassis_and_operational_telemetry(seeded_client: TestClient) -> None:
+    res = seeded_client.get("/api/me/vehicle", headers=DRIVER1_HEADERS)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["id"] == "veh-01"
+    assert data["plate_number"] == "品川 100 あ 12-34"
+    assert data["chassis_number"] == "RP2-DEMO-0001"
+    assert data["vehicle_type"] == "大型ウイングトラック"
+    assert data["length_m"] == 8.5
+    assert data["height_m"] == 3.4
+    assert data["max_payload_kg"] == 10000
+    assert data["has_reefer"] is False
+    telemetry = data["telemetry"]
+    assert telemetry["location_label"] == "B地点（デモ）付近"
+    assert telemetry["ignition_on"] is False
+    assert telemetry["parking_brake"] is True
+    assert telemetry["speed_kmh"] == 0
+    assert telemetry["parking_observation"] == "available"
+    assert telemetry["rest_detected"] == {
+        "stop_id": "B",
+        "stop_name": "B地点（デモ）",
+        "start_time": "08:50",
+        "end_time": "09:50",
+        "parking_feedback": "available",
+    }
+
+    keys = [key.lower() for key in _all_keys(data)]
+    for fragment in FORBIDDEN_KEY_FRAGMENTS:
+        assert not any(fragment in key for key in keys), fragment
+
+
+def test_my_vehicle_auth_and_role(seeded_client: TestClient) -> None:
+    assert seeded_client.get("/api/me/vehicle").status_code == 401
+    assert (
+        seeded_client.get("/api/me/vehicle", headers=DISPATCHER_HEADERS).status_code == 403
+    )
+
+
+def test_plan_is_linked_to_assigned_vehicle_and_rest_source_is_stored(
+    client: TestClient,
+) -> None:
+    plan = _create_plan(client)
+    assert plan["vehicle"]["id"] == "veh-01"
+    assert plan["vehicle"]["chassis_number"] == "RP2-DEMO-0001"
+    assert plan["vehicle"]["plate_number"] == "品川 100 あ 12-34"
+
+    recorded = client.post(
+        "/api/rests",
+        json=make_rest_payload(plan["id"], recorded_via="vehicle_sensor"),
+        headers=DRIVER1_HEADERS,
+    )
+    assert recorded.status_code == 200
+    assert recorded.json()["rest_record"]["recorded_via"] == "vehicle_sensor"
+
+    history = client.get("/api/me/history", headers=DRIVER1_HEADERS).json()
+    assert history["plans"][0]["vehicle"]["id"] == "veh-01"
+    assert history["plans"][0]["rest_record"]["recorded_via"] == "vehicle_sensor"
+
+
+def test_rest_recorded_via_validation(client: TestClient) -> None:
+    plan = _create_plan(client)
+    res = client.post(
+        "/api/rests",
+        json=make_rest_payload(plan["id"], recorded_via="satellite"),
+        headers=DRIVER1_HEADERS,
+    )
+    assert res.status_code == 422

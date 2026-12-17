@@ -2,6 +2,7 @@ export type DriverId = 'demo-01' | 'demo-02';
 export type Identity = DriverId | 'dispatcher';
 export type ParkingStatus = 'available' | 'uncertain' | 'full';
 export type ParkingFeedback = 'available' | 'full' | 'unknown';
+export type RecordedVia = 'manual' | 'vehicle_sensor';
 export type StopId = 'A' | 'B' | 'C';
 
 export interface StopInfo {
@@ -62,6 +63,44 @@ export interface Recommendation {
   message: string;
 }
 
+export interface VehicleSummary {
+  id: string;
+  plate_number: string;
+  chassis_number: string;
+  vehicle_type: string;
+  length_m: number;
+  height_m: number;
+  max_payload_kg: number;
+  has_reefer: boolean;
+  telematics_source: string;
+}
+
+export interface RestDetection {
+  stop_id: StopId;
+  stop_name: string;
+  start_time: string;
+  end_time: string;
+  parking_feedback: ParkingFeedback;
+}
+
+export interface VehicleTelemetry {
+  captured_at: string;
+  location_label: string;
+  stop_id: StopId | null;
+  speed_kmh: number;
+  ignition_on: boolean;
+  parking_brake: boolean;
+  parked_since: string | null;
+  odometer_km: number;
+  reefer_on: boolean;
+  parking_observation: ParkingFeedback | null;
+  rest_detected: RestDetection | null;
+}
+
+export interface VehicleInfo extends VehicleSummary {
+  telemetry: VehicleTelemetry;
+}
+
 export interface RestRecord {
   id: number;
   plan_id: number;
@@ -69,6 +108,7 @@ export interface RestRecord {
   actual_end_time: string;
   rest_minutes: number;
   parking_feedback: ParkingFeedback;
+  recorded_via: RecordedVia;
   created_at: string;
 }
 
@@ -78,6 +118,7 @@ export interface RecordRestRequest {
   actual_start_time: string;
   actual_end_time: string;
   parking_feedback: ParkingFeedback;
+  recorded_via?: RecordedVia;
 }
 
 export interface SavedPlan {
@@ -95,6 +136,7 @@ export interface SavedPlan {
   delivery_conflict: boolean;
   reasons: string[];
   created_at: string;
+  vehicle: VehicleSummary | null;
   rest_record: RestRecord | null;
 }
 
@@ -106,6 +148,7 @@ export interface HistoryResponse {
 export interface FleetDriver {
   id: string;
   name: string;
+  vehicle: VehicleInfo | null;
   plan_count: number;
   rest_count: number;
   latest_plan: {
@@ -124,6 +167,7 @@ export interface FleetDriver {
     actual_end_time: string;
     rest_minutes: number;
     parking_feedback: string;
+    recorded_via: string;
     created_at: string;
   } | null;
 }

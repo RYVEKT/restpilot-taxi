@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import Settings
 from .database import init_database, make_engine, make_session_factory
-from .models import Company, Driver, Plan, RestRecord
+from .models import Company, Driver, Plan, RestRecord, Vehicle
 from .planner import recommend
 from .schemas import PlannerRequest
 from .timeutils import utc_now_iso
@@ -25,6 +25,11 @@ DEMO_DRIVERS: tuple[tuple[str, str], ...] = (
     ("demo-02", "ドライバー 02"),
 )
 
+# Mock vehicle masters keyed to the driver demo accounts. Every sensor value
+# is synthetic operational data; no sleep or health data lives here.
+DEMO_VEHICLE_IDS: dict[str, str] = {"demo-01": "veh-01", "demo-02": "veh-02"}
+SAMPLE_VEHICLE_ID = "veh-02"
+
 SAMPLE_DRIVER_ID = "demo-02"
 SAMPLE_DEPARTURE_TIME = "07:00"
 SAMPLE_REST_TARGET_MINUTES = 60
@@ -36,13 +41,75 @@ SAMPLE_PARKING_FEEDBACK = "available"
 
 
 def ensure_base_identities(session: Session) -> None:
-    """Create the demo company and its two drivers if missing (no plans)."""
+    """Create the demo company, drivers and assigned vehicles if missing (no plans)."""
     if session.get(Company, DEMO_COMPANY_ID) is None:
         session.add(Company(id=DEMO_COMPANY_ID, name=DEMO_COMPANY_NAME))
         session.flush()
     for driver_id, driver_name in DEMO_DRIVERS:
         if session.get(Driver, driver_id) is None:
             session.add(Driver(id=driver_id, company_id=DEMO_COMPANY_ID, name=driver_name))
+    session.flush()
+
+    now = utc_now_iso()
+    vehicles = (
+        Vehicle(
+            id="veh-01",
+            company_id=DEMO_COMPANY_ID,
+            driver_id="demo-01",
+            plate_number="品川 100 あ 12-34",
+            chassis_number="RP2-DEMO-0001",
+            vehicle_type="大型ウイングトラック",
+            length_m=8.5,
+            height_m=3.4,
+            max_payload_kg=10000,
+            has_reefer=False,
+            telematics_source="車載テレマティクス（モック）",
+            sensor_captured_at=now,
+            sensor_location="B地点（デモ）付近",
+            sensor_stop_id="B",
+            sensor_speed_kmh=0,
+            sensor_ignition_on=False,
+            sensor_parking_brake=True,
+            sensor_parked_since="08:50",
+            sensor_odometer_km=48210,
+            sensor_reefer_on=False,
+            sensor_parking_observation="available",
+            rest_detected_stop_id="B",
+            rest_detected_start="08:50",
+            rest_detected_end="09:50",
+            rest_detected_parking_feedback="available",
+        ),
+        Vehicle(
+            id="veh-02",
+            company_id=DEMO_COMPANY_ID,
+            driver_id="demo-02",
+            plate_number="静岡 200 い 56-78",
+            chassis_number="RP2-DEMO-0002",
+            vehicle_type="中型冷凍トラック",
+            length_m=6.2,
+            height_m=3.1,
+            max_payload_kg=4000,
+            has_reefer=True,
+            telematics_source="車載テレマティクス（モック）",
+            sensor_captured_at=now,
+            sensor_location="A地点（デモ）付近",
+            sensor_stop_id="A",
+            sensor_speed_kmh=0,
+            sensor_ignition_on=False,
+            sensor_parking_brake=True,
+            sensor_parked_since="07:25",
+            sensor_odometer_km=31580,
+            sensor_reefer_on=True,
+            sensor_parking_observation="available",
+            rest_detected_stop_id="A",
+            rest_detected_start="07:25",
+            rest_detected_end="08:25",
+            rest_detected_parking_feedback="available",
+        ),
+    )
+    for vehicle in vehicles:
+        if session.get(Vehicle, vehicle.id) is None:
+            session.add(vehicle)
     session.flush()
 
 
@@ -75,6 +142,7 @@ def seed_database(
             plan = Plan(
                 company_id=DEMO_COMPANY_ID,
                 driver_id=SAMPLE_DRIVER_ID,
+                vehicle_id=SAMPLE_VEHICLE_ID,
                 departure_time=recommendation["departure_time"],
                 selected_stop=recommendation["selected_stop"],
                 stop_name=recommendation["stop_name"],
@@ -98,6 +166,7 @@ def seed_database(
                     actual_end_time=SAMPLE_ACTUAL_END,
                     rest_minutes=60,
                     parking_feedback=SAMPLE_PARKING_FEEDBACK,
+                    recorded_via="vehicle_sensor",
                     created_at=timestamp,
                 )
             )

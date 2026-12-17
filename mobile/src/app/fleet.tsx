@@ -15,15 +15,39 @@ import {
 import { getFleet, useApiMode } from '@/lib/client';
 import { errorMessage } from '@/lib/errors';
 import { feedbackLabel, formatTimestamp } from '@/lib/format';
-import { colors, fontSize, maxWidth, radius, space } from '@/lib/theme';
-import type { FleetDriver, FleetOverview } from '@/lib/types';
+import { colors, fontSize, maxWidth, monoFont, radius, space } from '@/lib/theme';
+import type { FleetDriver, FleetOverview, VehicleInfo } from '@/lib/types';
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <Card style={styles.statCard}>
+    <View style={styles.stat}>
       <Text style={styles.statLabel}>{label}</Text>
       <Text style={styles.statValue}>{value}</Text>
-    </Card>
+    </View>
+  );
+}
+
+function SensorLine({ vehicle }: { vehicle: VehicleInfo }) {
+  const { telemetry } = vehicle;
+  const parked = !telemetry.ignition_on && telemetry.parking_brake;
+  return (
+    <View style={styles.sensorBox}>
+      <View style={styles.sensorHead}>
+        <View style={styles.sensorTitleRow}>
+          <View style={[styles.sensorDot, parked && styles.sensorDotOn]} />
+          <Text style={styles.sensorTitle}>車両センサー（モック）</Text>
+        </View>
+        <Text style={styles.sensorTime}>{formatTimestamp(telemetry.captured_at)}</Text>
+      </View>
+      <Text style={styles.sensorMain}>
+        {telemetry.location_label} ・{' '}
+        {telemetry.ignition_on ? '走行中' : telemetry.parking_brake ? '停車中（PブレーキON）' : '停車中'}
+      </Text>
+      <Text style={styles.sensorSub}>
+        駐車場観測：{telemetry.parking_observation ? feedbackLabel(telemetry.parking_observation) : '未観測'}
+        {telemetry.parked_since ? ` ・ ${telemetry.parked_since} から` : ''}
+      </Text>
+    </View>
   );
 }
 
@@ -34,19 +58,49 @@ function DriverCard({ driver, twoCol }: { driver: FleetDriver; twoCol: boolean }
       ? '最新: 記録済み'
       : '最新: 予定'
     : '予定なし';
+  const vehicle = driver.vehicle;
 
   return (
-    <Card style={[styles.driverCard, { flexBasis: twoCol ? '46%' : '100%' }]}>
+    <Card style={[styles.driverCard, { flexBasis: twoCol ? '48%' : '100%' }]}>
       <View style={styles.driverHead}>
-        <Text style={styles.driverName}>{driver.name}</Text>
+        <View style={styles.driverAvatar}>
+          <Text style={styles.driverAvatarText}>{driver.id.replace('demo-', '')}</Text>
+        </View>
+        <View style={styles.driverIdentity}>
+          <Text style={styles.driverName}>{driver.name}</Text>
+          <Text style={styles.driverVehicle}>
+            {vehicle ? `${vehicle.plate_number} ・ ${vehicle.vehicle_type}` : '車両未紐付け'}
+          </Text>
+        </View>
         <Badge
           label={badgeLabel}
           tone={hasPlan && driver.latest_plan?.has_rest ? 'accent' : 'neutral'}
         />
       </View>
-      <Text style={styles.driverCounts}>
-        保存プラン {driver.plan_count} ・ 実績記録 {driver.rest_count}
-      </Text>
+
+      <View style={styles.countRow}>
+        <Text style={styles.countText}>
+          保存プラン <Text style={styles.countValue}>{driver.plan_count}</Text>
+        </Text>
+        <Text style={styles.countDivider}>/</Text>
+        <Text style={styles.countText}>
+          実績記録 <Text style={styles.countValue}>{driver.rest_count}</Text>
+        </Text>
+      </View>
+
+      {vehicle ? (
+        <>
+          <View style={styles.vehicleMeta}>
+            <Text style={styles.chassisLabel}>車台</Text>
+            <Text style={styles.chassisValue}>{vehicle.chassis_number}</Text>
+            <Text style={styles.chassisSub}>
+              {vehicle.length_m.toFixed(1)}m / {vehicle.height_m.toFixed(1)}m ・{' '}
+              {vehicle.has_reefer ? '冷凍機あり' : '冷凍機なし'}
+            </Text>
+          </View>
+          <SensorLine vehicle={vehicle} />
+        </>
+      ) : null}
 
       <Divider />
 
@@ -62,7 +116,7 @@ function DriverCard({ driver, twoCol }: { driver: FleetDriver; twoCol: boolean }
           <Text style={styles.meta}>{formatTimestamp(driver.latest_plan.created_at)} に保存</Text>
         </>
       ) : (
-        <Text style={[styles.emptyText, { marginTop: 6 }]}>まだ計画はありません。</Text>
+        <Text style={[styles.emptyText, { marginTop: 7 }]}>まだ計画はありません。</Text>
       )}
 
       <Divider />
@@ -75,11 +129,12 @@ function DriverCard({ driver, twoCol }: { driver: FleetDriver; twoCol: boolean }
             {driver.latest_rest.rest_minutes}分）
           </Text>
           <Text style={styles.planLine}>
-            駐車場：{feedbackLabel(driver.latest_rest.parking_feedback)}
+            駐車場：{feedbackLabel(driver.latest_rest.parking_feedback)} ・{' '}
+            {driver.latest_rest.recorded_via === 'vehicle_sensor' ? '車両センサー' : '手入力'}
           </Text>
         </>
       ) : (
-        <Text style={[styles.emptyText, { marginTop: 6 }]}>実績記録はまだありません。</Text>
+        <Text style={[styles.emptyText, { marginTop: 7 }]}>実績記録はまだありません。</Text>
       )}
     </Card>
   );
@@ -89,7 +144,7 @@ export default function FleetScreen() {
   const router = useRouter();
   const mode = useApiMode();
   const { width } = useWindowDimensions();
-  const twoCol = width >= 760;
+  const twoCol = width >= 820;
 
   const [fleet, setFleet] = useState<FleetOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -111,67 +166,77 @@ export default function FleetScreen() {
     void load();
   }, [load]);
 
+  const vehicleCount = fleet?.drivers.filter((driver) => driver.vehicle !== null).length ?? 0;
+
   return (
     <Screen width={maxWidth.fleet}>
-      <View style={{ maxWidth: maxWidth.fleet, width: '100%' }}>
-        <DemoBanner />
-
-        <View style={styles.topBar}>
-          <Pressable onPress={() => router.replace('/')} hitSlop={10} accessibilityRole="button">
-            <Text style={styles.backText}>← 戻る</Text>
-          </Pressable>
+      <View style={styles.topBar}>
+        <Pressable
+          onPress={() => router.replace('/')}
+          hitSlop={10}
+          accessibilityRole="button"
+          style={styles.backButton}
+        >
+          <Text style={styles.backText}>← 戻る</Text>
+        </Pressable>
+        <View style={styles.topRight}>
+          <DemoBanner />
           <ModeBadge mode={mode} />
         </View>
+      </View>
 
-        <View style={styles.titleRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.pageTitle}>配車ダッシュボード</Text>
-            <Text style={styles.pageSubtitle}>
-              {fleet ? fleet.company.name : 'デモ運輸'} ・ 配車担当者ビュー
-            </Text>
-          </View>
-          <Btn
-            label={loading ? '更新中…' : '更新'}
-            variant="secondary"
-            onPress={() => void load()}
-            disabled={loading}
-          />
-        </View>
-
-        <Card tone="muted" style={{ marginTop: 14 }}>
-          <Text style={styles.privacyText}>
-            この画面には運行の予定と実績だけを表示します。睡眠・体調などの個人データは表示されません。
+      <View style={styles.titleRow}>
+        <View style={{ flex: 1 }}>
+          <Eyebrow>DISPATCHER</Eyebrow>
+          <Text style={styles.pageTitle}>配車ダッシュボード</Text>
+          <Text style={styles.pageSubtitle}>
+            {fleet ? fleet.company.name : 'デモ運輸'} ・ 運行と車両の状況
           </Text>
-        </Card>
+        </View>
+        <Btn
+          label={loading ? '更新中…' : '更新'}
+          variant="secondary"
+          onPress={() => void load()}
+          disabled={loading}
+        />
+      </View>
 
-        {error ? (
-          <View style={{ marginTop: 12 }}>
-            <Hint tone="danger">{error}</Hint>
-          </View>
-        ) : null}
-
-        {fleet ? (
-          <>
-            <View style={styles.statsRow}>
-              <Stat label="ドライバー" value={fleet.totals.drivers} />
-              <Stat label="保存プラン" value={fleet.totals.plans} />
-              <Stat label="実績記録" value={fleet.totals.rests} />
-            </View>
-
-            <View style={styles.grid}>
-              {fleet.drivers.map((driver) => (
-                <DriverCard key={driver.id} driver={driver} twoCol={twoCol} />
-              ))}
-            </View>
-          </>
-        ) : !error ? (
-          <Text style={[styles.emptyText, { marginTop: 18 }]}>読み込み中…</Text>
-        ) : null}
-
-        <Text style={styles.footnote}>
-          表示しているデータはすべて合成データです。実データの運用には認証と権限管理の実装が必要です。
+      <View style={styles.privacyBar}>
+        <View style={styles.privacyMark} />
+        <Text style={styles.privacyText}>
+          表示するのは運行の予定・実績と車両センサーの運行データだけです。睡眠・体調などの個人データは表示しません。
         </Text>
       </View>
+
+      {error ? (
+        <View style={{ marginTop: 12 }}>
+          <Hint tone="danger">{error}</Hint>
+        </View>
+      ) : null}
+
+      {fleet ? (
+        <>
+          <View style={styles.statsCard}>
+            <Stat label="ドライバー" value={fleet.totals.drivers} />
+            <Stat label="車両（車台）" value={vehicleCount} />
+            <Stat label="保存プラン" value={fleet.totals.plans} />
+            <Stat label="実績記録" value={fleet.totals.rests} />
+          </View>
+
+          <View style={styles.grid}>
+            {fleet.drivers.map((driver) => (
+              <DriverCard key={driver.id} driver={driver} twoCol={twoCol} />
+            ))}
+          </View>
+        </>
+      ) : !error ? (
+        <Text style={[styles.emptyText, { marginTop: 18 }]}>読み込み中…</Text>
+      ) : null}
+
+      <Text style={styles.footnote}>
+        表示しているデータはすべて合成データです。実データの運用には認証・権限管理・車両データの契約と、
+        労使双方の合意が必要です。
+      </Text>
     </Screen>
   );
 }
@@ -181,41 +246,112 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: space.lg,
+    marginBottom: space.xl,
   },
-  backText: { fontSize: fontSize.body, fontWeight: '600', color: colors.sub },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
-  pageTitle: { fontSize: 28, fontWeight: '800', color: colors.ink, letterSpacing: -0.2 },
-  pageSubtitle: { fontSize: fontSize.body, color: colors.sub, marginTop: 4 },
-  privacyText: { fontSize: fontSize.small, color: colors.sub, lineHeight: 20 },
-  statsRow: { flexDirection: 'row', gap: 10, marginTop: space.lg, flexWrap: 'wrap' },
-  statCard: {
-    flexGrow: 1,
-    flexBasis: 120,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  backButton: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  backText: { fontSize: fontSize.small, fontWeight: '600', color: colors.sub },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 16, marginBottom: space.lg },
+  pageTitle: {
+    fontSize: fontSize.hero,
+    fontWeight: '800',
+    color: colors.ink,
+    letterSpacing: -0.7,
+    marginTop: 6,
+  },
+  pageSubtitle: { fontSize: fontSize.body, color: colors.sub, marginTop: 5 },
+  privacyBar: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 12,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.line,
     borderRadius: radius.md,
+    padding: 14,
   },
-  statLabel: { fontSize: fontSize.caption, fontWeight: '700', color: colors.faint, letterSpacing: 0.4 },
-  statValue: { fontSize: 28, fontWeight: '800', color: colors.ink, marginTop: 4 },
+  privacyMark: { width: 3, borderRadius: 2, backgroundColor: colors.accent },
+  privacyText: { flex: 1, fontSize: fontSize.small, color: colors.sub, lineHeight: 20 },
+  statsCard: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.lg,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+    marginTop: space.lg,
+    gap: 4,
+  },
+  stat: { flexGrow: 1, flexBasis: 120, paddingVertical: 4, paddingHorizontal: 6 },
+  statLabel: { fontSize: 10.5, fontWeight: '700', color: colors.faint, letterSpacing: 0.5 },
+  statValue: { fontSize: 30, fontWeight: '800', color: colors.ink, marginTop: 3, letterSpacing: -0.6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: space.lg },
-  driverCard: { flexGrow: 1, minWidth: 280 },
-  driverHead: {
+  driverCard: { flexGrow: 1, minWidth: 300, padding: 18 },
+  driverHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  driverAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: colors.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  driverAvatarText: { fontSize: 12, fontWeight: '800', color: colors.accent, letterSpacing: 0.3 },
+  driverIdentity: { flex: 1, gap: 3 },
+  driverName: { fontSize: fontSize.h3, fontWeight: '800', color: colors.ink, letterSpacing: -0.2 },
+  driverVehicle: { fontSize: fontSize.caption, color: colors.sub, lineHeight: 17 },
+  countRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  countText: { fontSize: fontSize.caption, color: colors.faint },
+  countValue: { fontWeight: '800', color: colors.ink },
+  countDivider: { fontSize: fontSize.caption, color: colors.lineStrong },
+  vehicleMeta: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginTop: 12,
+  },
+  chassisLabel: { fontSize: 10.5, fontWeight: '700', color: colors.faint },
+  chassisValue: { fontFamily: monoFont, fontSize: fontSize.caption, color: colors.ink },
+  chassisSub: { fontSize: fontSize.caption, color: colors.sub },
+  sensorBox: {
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    padding: 12,
+    marginTop: 10,
+  },
+  sensorHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
-  driverName: { fontSize: 19, fontWeight: '800', color: colors.ink },
-  driverCounts: { fontSize: fontSize.small, color: colors.sub, marginTop: 4 },
-  planTitle: { fontSize: 17, fontWeight: '700', color: colors.ink, marginTop: 6 },
+  sensorTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
+  sensorDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.lineStrong },
+  sensorDotOn: { backgroundColor: colors.accent },
+  sensorTitle: { fontSize: 10.5, fontWeight: '700', color: colors.ink },
+  sensorTime: { fontSize: 10.5, color: colors.faint },
+  sensorMain: { fontSize: fontSize.small, color: colors.ink, fontWeight: '600', marginTop: 7 },
+  sensorSub: { fontSize: fontSize.caption, color: colors.sub, marginTop: 3 },
+  planTitle: { fontSize: fontSize.bodyLg, fontWeight: '700', color: colors.ink, marginTop: 7 },
   planLine: { fontSize: fontSize.small, color: colors.ink, lineHeight: 20, marginTop: 3 },
-  meta: { fontSize: fontSize.caption, color: colors.faint, marginTop: 6 },
+  meta: { fontSize: fontSize.caption, color: colors.faint, marginTop: 7 },
   emptyText: { fontSize: fontSize.small, color: colors.sub, lineHeight: 20 },
   footnote: {
     fontSize: fontSize.caption,
     color: colors.faint,
-    lineHeight: 18,
-    marginTop: space.xl,
+    lineHeight: 19,
+    marginTop: space.xxl,
   },
 });

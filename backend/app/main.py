@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 from . import planner
 from .config import Settings
 from .database import init_database, make_engine, make_session_factory
-from .models import Company, Driver, Plan, RestRecord
+from .models import Company, Driver, Plan, RestRecord, Vehicle
 from .schemas import (
     FleetOverviewOut,
     HealthOut,
@@ -24,6 +24,7 @@ from .schemas import (
     RestRecordCreate,
     SavedPlanOut,
     TrafficEtaOut,
+    VehicleInfoOut,
 )
 from .seed import DEMO_COMPANY_ID, DISPATCHER_ID, ensure_base_identities
 from .timeutils import parse_hhmm, utc_now_iso
@@ -114,8 +115,60 @@ def serialize_rest(record: RestRecord) -> dict[str, Any]:
         "actual_end_time": record.actual_end_time,
         "rest_minutes": record.rest_minutes,
         "parking_feedback": record.parking_feedback,
+        "recorded_via": record.recorded_via,
         "created_at": record.created_at,
     }
+
+
+def serialize_vehicle_summary(vehicle: Vehicle) -> dict[str, Any]:
+    return {
+        "id": vehicle.id,
+        "plate_number": vehicle.plate_number,
+        "chassis_number": vehicle.chassis_number,
+        "vehicle_type": vehicle.vehicle_type,
+        "length_m": vehicle.length_m,
+        "height_m": vehicle.height_m,
+        "max_payload_kg": vehicle.max_payload_kg,
+        "has_reefer": vehicle.has_reefer,
+        "telematics_source": vehicle.telematics_source,
+    }
+
+
+def serialize_vehicle_telemetry(vehicle: Vehicle) -> dict[str, Any]:
+    rest_detected: dict[str, Any] | None = None
+    if (
+        vehicle.rest_detected_stop_id
+        and vehicle.rest_detected_start
+        and vehicle.rest_detected_end
+        and vehicle.rest_detected_parking_feedback
+    ):
+        stop = planner.STOPS_BY_ID.get(vehicle.rest_detected_stop_id)
+        rest_detected = {
+            "stop_id": vehicle.rest_detected_stop_id,
+            "stop_name": stop.name if stop is not None else vehicle.rest_detected_stop_id,
+            "start_time": vehicle.rest_detected_start,
+            "end_time": vehicle.rest_detected_end,
+            "parking_feedback": vehicle.rest_detected_parking_feedback,
+        }
+    return {
+        "captured_at": vehicle.sensor_captured_at,
+        "location_label": vehicle.sensor_location,
+        "stop_id": vehicle.sensor_stop_id,
+        "speed_kmh": vehicle.sensor_speed_kmh,
+        "ignition_on": vehicle.sensor_ignition_on,
+        "parking_brake": vehicle.sensor_parking_brake,
+        "parked_since": vehicle.sensor_parked_since,
+        "odometer_km": vehicle.sensor_odometer_km,
+        "reefer_on": vehicle.sensor_reefer_on,
+        "parking_observation": vehicle.sensor_parking_observation,
+        "rest_detected": rest_detected,
+    }
+
+
+def serialize_vehicle_info(vehicle: Vehicle) -> dict[str, Any]:
+    data = serialize_vehicle_summary(vehicle)
+    data["telemetry"] = serialize_vehicle_telemetry(vehicle)
+    return data
 
 
 def serialize_plan(plan: Plan) -> dict[str, Any]:
@@ -135,6 +188,9 @@ def serialize_plan(plan: Plan) -> dict[str, Any]:
         "delivery_conflict": plan.delivery_conflict,
         "reasons": list(plan.reasons or []),
         "created_at": plan.created_at,
+        "vehicle": (
+            serialize_vehicle_summary(plan.vehicle) if plan.vehicle is not None else None
+        ),
         "rest_record": serialize_rest(record) if record is not None else None,
     }
 
@@ -178,9 +234,15 @@ def create_plan(payload: PlannerRequest, identity: DriverIdentity, db: DbSession
     if recommendation["outcome"] == "replan":
         raise HTTPException(status_code=422, detail=recommendation["message"])
 
+    vehicle = db.scalar(
+        select(Vehicle).where(
+            Vehicle.company_id == identity.company_id, Vehicle.driver_id == identity.id
+        )
+    )
     plan = Plan(
         company_id=identity.company_id,
         driver_id=identity.id,
+        vehicle_id=vehicle.id if vehicle is not None else None,
         departure_time=recommendation["departure_time"],
         selected_stop=recommendation["selected_stop"],
         stop_name=recommendation["stop_name"],
@@ -235,6 +297,7 @@ def create_rest(payload: RestRecordCreate, identity: DriverIdentity, db: DbSessi
         actual_end_time=payload.actual_end_time,
         rest_minutes=end_min - start_min,
         parking_feedback=payload.parking_feedback,
+        recorded_via=payload.recorded_via,
         created_at=utc_now_iso(),
     )
     db.add(record)
@@ -249,12 +312,24 @@ def create_rest(payload: RestRecordCreate, identity: DriverIdentity, db: DbSessi
     return serialize_plan(plan)
 
 
+@router.get("/api/me/vehicle", response_model=VehicleInfoOut)
+def get_my_vehicle(identity: DriverIdentity, db: DbSession) -> dict[str, Any]:
+    vehicle = db.scalar(
+        select(Vehicle).where(
+            Vehicle.driver_id == identity.id, Vehicle.company_id == identity.company_id
+        )
+    )
+    if vehicle is None:
+        raise HTTPException(status_code=404, detail="このドライバーに紐づく車両がありません。")
+    return serialize_vehicle_info(vehicle)
+
+
 @router.get("/api/me/history", response_model=HistoryOut)
 def get_my_history(identity: DriverIdentity, db: DbSession) -> dict[str, Any]:
     plans = db.scalars(
         select(Plan)
         .where(Plan.driver_id == identity.id, Plan.company_id == identity.company_id)
-        .options(selectinload(Plan.rest_record))
+        .options(selectinload(Plan.vehicle), selectinload(Plan.rest_record))
         .order_by(Plan.created_at.desc(), Plan.id.desc())
     ).all()
     return {
@@ -273,6 +348,9 @@ def get_fleet_overview(identity: DispatcherIdentity, db: DbSession) -> dict[str,
     drivers = db.scalars(
         select(Driver).where(Driver.company_id == company_id).order_by(Driver.id)
     ).all()
+    vehicles = db.scalars(
+        select(Vehicle).where(Vehicle.company_id == company_id).order_by(Vehicle.id)
+    ).all()
     plans = db.scalars(
         select(Plan)
         .where(Plan.company_id == company_id)
@@ -286,6 +364,9 @@ def get_fleet_overview(identity: DispatcherIdentity, db: DbSession) -> dict[str,
         .order_by(RestRecord.created_at.desc(), RestRecord.id.desc())
     ).all()
 
+    vehicles_by_driver = {
+        vehicle.driver_id: vehicle for vehicle in vehicles if vehicle.driver_id is not None
+    }
     plans_by_driver: dict[str, list[Plan]] = {}
     for plan in plans:
         plans_by_driver.setdefault(plan.driver_id, []).append(plan)
@@ -299,10 +380,12 @@ def get_fleet_overview(identity: DispatcherIdentity, db: DbSession) -> dict[str,
         driver_rests = rests_by_driver.get(driver.id, [])
         latest_plan = driver_plans[0] if driver_plans else None
         latest_rest = driver_rests[0] if driver_rests else None
+        vehicle = vehicles_by_driver.get(driver.id)
         driver_items.append(
             {
                 "id": driver.id,
                 "name": driver.name,
+                "vehicle": serialize_vehicle_info(vehicle) if vehicle is not None else None,
                 "plan_count": len(driver_plans),
                 "rest_count": len(driver_rests),
                 "latest_plan": (
@@ -328,6 +411,7 @@ def get_fleet_overview(identity: DispatcherIdentity, db: DbSession) -> dict[str,
                         "actual_end_time": latest_rest.actual_end_time,
                         "rest_minutes": latest_rest.rest_minutes,
                         "parking_feedback": latest_rest.parking_feedback,
+                        "recorded_via": latest_rest.recorded_via,
                         "created_at": latest_rest.created_at,
                     }
                 ),

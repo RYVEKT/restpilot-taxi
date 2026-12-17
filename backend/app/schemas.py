@@ -14,6 +14,7 @@ from .timeutils import parse_hhmm
 
 ParkingStatus = Literal["available", "uncertain", "full"]
 ParkingFeedback = Literal["available", "full", "unknown"]
+RecordedVia = Literal["manual", "vehicle_sensor"]
 Outcome = Literal["ok", "replan"]
 AlternativeStatus = Literal["selected", "feasible", "infeasible"]
 
@@ -67,6 +68,7 @@ class RestRecordCreate(BaseModel):
     actual_start_time: str
     actual_end_time: str
     parking_feedback: ParkingFeedback
+    recorded_via: RecordedVia = "manual"
 
     @field_validator("parked_confirmed")
     @classmethod
@@ -116,6 +118,44 @@ class PlannerRecommendationOut(BaseModel):
     message: str
 
 
+class RestDetectionOut(BaseModel):
+    stop_id: str
+    stop_name: str
+    start_time: str
+    end_time: str
+    parking_feedback: str
+
+
+class VehicleTelemetryOut(BaseModel):
+    captured_at: str
+    location_label: str
+    stop_id: Optional[str]
+    speed_kmh: int
+    ignition_on: bool
+    parking_brake: bool
+    parked_since: Optional[str]
+    odometer_km: int
+    reefer_on: bool
+    parking_observation: Optional[str]
+    rest_detected: Optional[RestDetectionOut]
+
+
+class VehicleSummaryOut(BaseModel):
+    id: str
+    plate_number: str
+    chassis_number: str
+    vehicle_type: str
+    length_m: float
+    height_m: float
+    max_payload_kg: int
+    has_reefer: bool
+    telematics_source: str
+
+
+class VehicleInfoOut(VehicleSummaryOut):
+    telemetry: VehicleTelemetryOut
+
+
 class RestRecordOut(BaseModel):
     id: int
     plan_id: int
@@ -123,6 +163,7 @@ class RestRecordOut(BaseModel):
     actual_end_time: str
     rest_minutes: int
     parking_feedback: str
+    recorded_via: str
     created_at: str
 
 
@@ -141,6 +182,7 @@ class SavedPlanOut(BaseModel):
     delivery_conflict: bool
     reasons: list[str]
     created_at: str
+    vehicle: Optional[VehicleSummaryOut]
     rest_record: Optional[RestRecordOut]
 
 
@@ -183,12 +225,14 @@ class LatestRestOut(BaseModel):
     actual_end_time: str
     rest_minutes: int
     parking_feedback: str
+    recorded_via: str
     created_at: str
 
 
 class FleetDriverOut(BaseModel):
     id: str
     name: str
+    vehicle: Optional[VehicleInfoOut]
     plan_count: int
     rest_count: int
     latest_plan: Optional[LatestPlanOut]

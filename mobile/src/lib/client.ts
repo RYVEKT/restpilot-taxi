@@ -7,6 +7,7 @@ import {
   localHistory,
   localRecordRest,
   localSavePlan,
+  localVehicle,
 } from './offline';
 import { recommendPlan } from './planner';
 import type {
@@ -18,6 +19,7 @@ import type {
   Recommendation,
   RecordRestRequest,
   SavedPlan,
+  VehicleInfo,
 } from './types';
 
 export type ApiMode = 'unknown' | 'api' | 'offline';
@@ -153,6 +155,13 @@ export async function getHistory(identity: DriverId): Promise<HistoryResponse> {
     rawRequest<HistoryResponse>('GET', '/api/me/history', { identity }),
   );
   return history ?? localHistory(identity);
+}
+
+export async function getMyVehicle(identity: DriverId): Promise<VehicleInfo> {
+  const vehicle = await tryNetwork(() =>
+    rawRequest<VehicleInfo>('GET', '/api/me/vehicle', { identity }),
+  );
+  return vehicle ?? localVehicle(identity);
 }
 
 export async function getFleet(): Promise<FleetOverview> {

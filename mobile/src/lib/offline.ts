@@ -9,6 +9,8 @@ import type {
   PlanRequest,
   RecordRestRequest,
   SavedPlan,
+  VehicleInfo,
+  VehicleSummary,
 } from './types';
 
 /**
@@ -20,6 +22,76 @@ export const OFFLINE_DRIVERS: Record<DriverId, { name: string; companyName: stri
   'demo-01': { name: 'ドライバー 01', companyName: 'デモ運輸' },
   'demo-02': { name: 'ドライバー 02', companyName: 'デモ運輸' },
 };
+
+const capturedAt = new Date().toISOString();
+
+export const OFFLINE_VEHICLES: Record<DriverId, VehicleInfo> = {
+  'demo-01': {
+    id: 'veh-01',
+    plate_number: '品川 100 あ 12-34',
+    chassis_number: 'RP2-DEMO-0001',
+    vehicle_type: '大型ウイングトラック',
+    length_m: 8.5,
+    height_m: 3.4,
+    max_payload_kg: 10000,
+    has_reefer: false,
+    telematics_source: '車載テレマティクス（モック）',
+    telemetry: {
+      captured_at: capturedAt,
+      location_label: 'B地点（デモ）付近',
+      stop_id: 'B',
+      speed_kmh: 0,
+      ignition_on: false,
+      parking_brake: true,
+      parked_since: '08:50',
+      odometer_km: 48210,
+      reefer_on: false,
+      parking_observation: 'available',
+      rest_detected: {
+        stop_id: 'B',
+        stop_name: 'B地点（デモ）',
+        start_time: '08:50',
+        end_time: '09:50',
+        parking_feedback: 'available',
+      },
+    },
+  },
+  'demo-02': {
+    id: 'veh-02',
+    plate_number: '静岡 200 い 56-78',
+    chassis_number: 'RP2-DEMO-0002',
+    vehicle_type: '中型冷凍トラック',
+    length_m: 6.2,
+    height_m: 3.1,
+    max_payload_kg: 4000,
+    has_reefer: true,
+    telematics_source: '車載テレマティクス（モック）',
+    telemetry: {
+      captured_at: capturedAt,
+      location_label: 'A地点（デモ）付近',
+      stop_id: 'A',
+      speed_kmh: 0,
+      ignition_on: false,
+      parking_brake: true,
+      parked_since: '07:25',
+      odometer_km: 31580,
+      reefer_on: true,
+      parking_observation: 'available',
+      rest_detected: {
+        stop_id: 'A',
+        stop_name: 'A地点（デモ）',
+        start_time: '07:25',
+        end_time: '08:25',
+        parking_feedback: 'available',
+      },
+    },
+  },
+};
+
+function vehicleSummary(vehicle: VehicleInfo): VehicleSummary {
+  const { telemetry: _telemetry, ...summary } = vehicle;
+  return summary;
+}
 
 let nextPlanId = 1;
 let nextRestId = 1;
@@ -45,6 +117,7 @@ function seed(): void {
       '駐車場の空きが確認できている地点のうち、最も遅い地点を選びました。',
     ],
     created_at: created,
+    vehicle: vehicleSummary(OFFLINE_VEHICLES['demo-02']),
     rest_record: {
       id: nextRestId++,
       plan_id: 1,
@@ -52,6 +125,7 @@ function seed(): void {
       actual_end_time: '08:25',
       rest_minutes: 60,
       parking_feedback: 'available',
+      recorded_via: 'vehicle_sensor',
       created_at: created,
     },
   });
@@ -60,6 +134,10 @@ seed();
 
 export function localEta(scenarioDelay: number): EtaInfo {
   return mockEta(scenarioDelay);
+}
+
+export function localVehicle(identity: DriverId): VehicleInfo {
+  return OFFLINE_VEHICLES[identity];
 }
 
 export function localSavePlan(identity: DriverId, req: PlanRequest): SavedPlan {
@@ -89,6 +167,7 @@ export function localSavePlan(identity: DriverId, req: PlanRequest): SavedPlan {
     delivery_conflict: rec.delivery_conflict,
     reasons: rec.reasons,
     created_at: new Date().toISOString(),
+    vehicle: vehicleSummary(OFFLINE_VEHICLES[identity]),
     rest_record: null,
   };
   plans.unshift(plan);
@@ -124,6 +203,7 @@ export function localRecordRest(identity: DriverId, body: RecordRestRequest): Sa
     actual_end_time: body.actual_end_time,
     rest_minutes: end - start,
     parking_feedback: body.parking_feedback,
+    recorded_via: body.recorded_via ?? 'manual',
     created_at: new Date().toISOString(),
   };
   plan.rest_record = record;
@@ -149,6 +229,7 @@ export function localFleet(): FleetOverview {
     return {
       id,
       name: OFFLINE_DRIVERS[id].name,
+      vehicle: OFFLINE_VEHICLES[id],
       plan_count: driverPlans.length,
       rest_count: driverPlans.filter((p) => p.rest_record).length,
       latest_plan: latest
@@ -170,6 +251,7 @@ export function localFleet(): FleetOverview {
             actual_end_time: latestRecord.actual_end_time,
             rest_minutes: latestRecord.rest_minutes,
             parking_feedback: latestRecord.parking_feedback,
+            recorded_via: latestRecord.recorded_via,
             created_at: latestRecord.created_at,
           }
         : null,

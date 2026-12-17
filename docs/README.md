@@ -1,0 +1,10 @@
+# RestPilot v2 ドキュメント
+
+- [SPEC.md](./SPEC.md) — 実装に基づく仕様書（画面、休憩提案ルール、車両・センサー連携、プライバシー境界、データモデル、API、オフライン、テスト、既知の問題、将来拡張）
+- [how-to-use.md](./how-to-use.md) — 起動方法、デモアカウント、画面の使い方、API、車両・センサー連携のモック範囲、トラブルシューティング
+- [vehicle-linked-evolution.md](./vehicle-linked-evolution.md) — 車両（車台）・センサー連携で RestPilot を進化させる構想（できること、データモデル、段階的な進め方、リスク）
+- [restpilot-v2-spec-proposal-poc.pdf](./restpilot-v2-spec-proposal-poc.pdf) — 仕様書・事業提案・POC フロー（PDF、11ページ。数値・料金・KPI は特記なき限り仮説）
+- [restpilot-v2-research.xlsx](./restpilot-v2-research.xlsx) — 調査・検討シート（Excel。調査項目、デモシナリオ、車両連携ロードマップ、料金試算（仮説・数式）、出典・確認先）
+- [../READMEAI.txt](../READMEAI.txt) — AI 引き継ぎ用 README（全体像、不変条件、コマンド、注意点）
+- [../LAST_SESSION_LOG.md](../LAST_SESSION_LOG.md) — セッションログ（作業内容、検証結果、現在の状態、未解決事項）
+- [../PROBLEMS.md](../PROBLEMS.md) — 既知の問題・制約・要確認事項（P-01〜P-17）
