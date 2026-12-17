@@ -7,7 +7,7 @@
 ## 現在の状態（2026-12-18 時点）
 
 - **リポジトリ**: `restpilot-v2`（private: `ryumakojima/restpilot-v2`）
-- **ブランチ / HEAD**: `main`、`762e4f2`（Add vehicle/sensor linkage, UI refresh, and Japanese docs。`origin/main` と同期）の上に**未コミット変更あり**（運行シミュレーション追加・ドキュメント更新・Lint 設定・PowerShell パス注記）。コミット・Push はユーザー承認前なので未実施。
+- **ブランチ / HEAD**: `main`、`9d0433f`（Add operations simulation dashboard and update docs。`origin/main` と同期、未コミット変更なし）。
 - **動作確認**:
   - バックエンド: `pytest -q` → **102 passed, 1 warning**（test_api 66 / test_planner 12 / test_traffic 24）
   - モバイル: `npm run lint` 通過（0 errors / 0 warnings）、`npm run typecheck` 合格、`npm test` → **13 passed**（planner 7 + simulation 6）
@@ -28,7 +28,7 @@
 6. **一次情報の確認（P-17）**: 料金・法規・外部データ（TomTom、JARTIC、NEXCO 中日本、b.ring、デジタコ各社、改善基準告示、駐車場・休憩施設、KPI 前提）を公式情報・契約窓口で確認し、`docs/restpilot-v2-research.xlsx` を更新する。専門家（法務・労務）の確認が必要。
 7. **テスト拡充（P-11）**: オフライン実装の単体テスト、画面のコンポーネントテスト、E2E（Playwright 等）をリポジトリ内に追加する。現在の自動テストは計算ロジック 13 件（planner 7 + simulation 6）のみ。
 8. **ドキュメント**: 仕様・提案 PDF は v2.1（2026-12-18 時点、運行シミュレーション反映済み）に更新済み。今後画面や数値を追加したら `make_restpilot_pdf.py` を更新して再生成する。
-9. **ユーザー承認後**: 未コミット変更のコミットと Push（`ryumakojima` アカウントを使用）。
+9. **今後の変更**: ユーザー承認後にコミットと Push（`ryumakojima` アカウントを使用）。
 
 ---
 
@@ -106,7 +106,7 @@ npm.cmd run export:web # -> 成功（mobile/dist）
 
 ### 未解決事項 / 次の一手
 
-- 未コミット変更のコミット・Push はユーザー承認後（`ryumakojima` アカウント）。
+- 変更はコミット `9d0433f` として `origin/main` に Push 済み（`ryumakojima` アカウント、2026-12-18）。
 - 既存の優先順位（P-01〜P-03 の planner 差異、認証・テナント・DB マイグレーション、実テレマティクス連携、Health Connect、TomTom 実キー、一次情報確認）は継続。
 - 自動テストは計算ロジック 13 件のみ。UI/E2E・オフラインの自動テスト追加は P-11 のまま。
 
@@ -114,7 +114,7 @@ npm.cmd run export:web # -> 成功（mobile/dist）
 
 - 新規: `mobile/src/app/simulation.tsx`, `mobile/src/components/SimulationMap.tsx`, `mobile/src/lib/simulation.ts`, `mobile/src/lib/simulation.test.ts`, `mobile/eslint.config.js`
 - 変更: `mobile/package.json`, `mobile/package-lock.json`, `mobile/src/app/index.tsx`, `mobile/src/app/fleet.tsx`, `mobile/src/app/driver.tsx`, `README.md`, `READMEAI.txt`, `docs/SPEC.md`, `docs/how-to-use.md`, `docs/README.md`, `docs/restpilot-v2-spec-proposal-poc.pdf`, `PROBLEMS.md`, `LAST_SESSION_LOG.md`
-- 未コミット。Git は `762e4f2` + 上記変更。
+- コミット `9d0433f` として `origin/main` に Push 済み。
 
 ---
 

@@ -38,7 +38,7 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
   - /simulation … 運行シミュレーション（合成マップ・走行アニメ・荷室温度/CO2、API/DB 不使用）
 - 現状: 実験版として動作。バックエンド 102 テスト・モバイル 13 テスト（planner 7 + simulation 6）合格、
   Lint・型チェック合格、Web エクスポート成功、Playwright（リポジトリ外）で画面確認・コンソールエラー 0。
-  Git HEAD は 762e4f2（origin/main と同期）で、その上に未コミット変更あり（2026-12-18 時点）。
+  Git HEAD は 9d0433f（origin/main と同期、2026-12-18 時点。未コミット変更なし）。
   Push はユーザーの承認前に行わないこと。
 
 重要: このアプリは実験用であり、実際の運行判断・運転の可否の判断には使えない。
@@ -337,4 +337,4 @@ docs/
 4. Android の開発ビルドで端末内 Health Connect（b.ring）取得を検証（健康データは端末外に出さない）。
 5. TomTom 実キーでの動作確認（無料枠・2 リクエスト消費・利用規約を確認、P-10, P-17）。
 6. 料金・法規・外部データの一次情報確認と、docs/restpilot-v2-research.xlsx の更新。
-7. ユーザー承認後、未コミット変更のコミットと Push（ryumakojima アカウント）。
+7. 次の変更分は、ユーザー承認後にコミットと Push（ryumakojima アカウント）。
