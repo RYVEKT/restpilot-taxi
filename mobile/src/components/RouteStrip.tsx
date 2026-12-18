@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FREE_FLOW_MINUTES, STOPS } from '@/lib/planner';
-import { colors } from '@/lib/theme';
+import { colors, fontSize, radius, tabularNums } from '@/lib/theme';
 import type { StopId } from '@/lib/types';
 
 interface Node {
@@ -44,15 +44,17 @@ export function RouteStrip({ selectedStop }: { selectedStop: StopId | null }) {
                 />
               ) : null}
               <View style={styles.node}>
-                <View
-                  style={[
-                    styles.dot,
-                    node.stopId ? styles.dotStop : null,
-                    passed && styles.dotPassed,
-                    selected && styles.dotSelected,
-                  ]}
-                >
-                  {selected ? <View style={styles.dotCore} /> : null}
+                <View style={[styles.dotHalo, selected && styles.dotHaloSelected]}>
+                  <View
+                    style={[
+                      styles.dot,
+                      node.stopId ? styles.dotStop : null,
+                      passed && styles.dotPassed,
+                      selected && styles.dotSelected,
+                    ]}
+                  >
+                    {selected ? <View style={styles.dotCore} /> : null}
+                  </View>
                 </View>
                 <Text style={[styles.label, selected && styles.labelSelected]}>
                   {node.label}
@@ -71,34 +73,61 @@ export function RouteStrip({ selectedStop }: { selectedStop: StopId | null }) {
 
 const styles = StyleSheet.create({
   wrap: {
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: colors.bg,
+    paddingVertical: 16,
+    paddingHorizontal: 14,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceLow,
     borderWidth: 1,
     borderColor: colors.line,
-    marginTop: 12,
+    marginTop: 14,
   },
   track: { flexDirection: 'row', alignItems: 'flex-start' },
-  segment: { flex: 1, height: 2, backgroundColor: colors.line, marginTop: 8, borderRadius: 1 },
+  segment: {
+    flex: 1,
+    height: 3,
+    backgroundColor: colors.line,
+    marginTop: 12,
+    borderRadius: 2,
+  },
   segmentActive: { backgroundColor: colors.accent },
-  node: { width: 42, alignItems: 'center' },
+  node: { width: 46, alignItems: 'center' },
+  dotHalo: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dotHaloSelected: {
+    backgroundColor: colors.accentSoft,
+  },
   dot: {
     width: 18,
     height: 18,
     borderRadius: 9,
     borderWidth: 2,
-    borderColor: colors.lineStrong,
+    borderColor: colors.lineInteractive,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dotStop: { borderColor: colors.sub },
-  dotPassed: { borderColor: colors.accent },
+  dotPassed: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
   dotSelected: { borderColor: colors.accent, backgroundColor: colors.accent },
   dotCore: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accentInk },
-  label: { marginTop: 7, fontSize: 12, fontWeight: '600', color: colors.sub },
+  label: {
+    marginTop: 6,
+    fontSize: fontSize.caption,
+    fontWeight: '700',
+    color: colors.sub,
+  },
   labelSelected: { color: colors.accent, fontWeight: '800' },
-  minutes: { marginTop: 2, fontSize: 10.5, color: colors.faint },
-  minutesSelected: { color: colors.accent, fontWeight: '700' },
+  minutes: {
+    marginTop: 2,
+    fontSize: 11.5,
+    color: colors.faint,
+    fontWeight: '600',
+    ...tabularNums,
+  },
+  minutesSelected: { color: colors.accentOnSoft, fontWeight: '700' },
 });

@@ -10,12 +10,12 @@ import {
 import { colors, monoFont } from '@/lib/theme';
 
 const MAP_VIEWBOX = { width: 800, height: 460 };
-const MAP_LAND = '#F5F2E9';
-const MAP_SEA = '#E5EEE9';
-const MAP_COAST = '#CADBD2';
-const MAP_GRID = '#EBE7DC';
-const MAP_ROAD = '#E7E2D5';
-const MAP_ROUTE_BASE = '#BFD6C8';
+const MAP_LAND = '#F5F7F6';
+const MAP_SEA = '#DDEBF4';
+const MAP_COAST = '#B9D3E6';
+const MAP_GRID = '#E4EAE7';
+const MAP_ROAD = '#E2E7E4';
+const MAP_ROUTE_BASE = '#B6D9C9';
 
 function pointsString(points: { x: number; y: number }[]): string {
   return points.map((point) => `${point.x},${point.y}`).join(' ');
@@ -40,25 +40,34 @@ function StopMarker({
   passed: boolean;
   isRestStop: boolean;
 }) {
-  const labelY = labelBelow ? y + 33 : y - 28;
+  const labelY = labelBelow ? y + 34 : y - 28;
   return (
     <G>
       {isRestStop ? (
-        <Circle cx={x} cy={y} r={20} fill="none" stroke={colors.accent} strokeWidth={1.5} strokeDasharray="4 4" opacity={0.55} />
+        <Circle
+          cx={x}
+          cy={y}
+          r={22}
+          fill={colors.accentSoft}
+          fillOpacity={0.55}
+          stroke={colors.accent}
+          strokeWidth={1.6}
+          strokeDasharray="4 4"
+        />
       ) : null}
       <Circle
         cx={x}
         cy={y}
-        r={12}
+        r={13}
         fill={passed ? colors.accent : colors.surface}
         stroke={passed ? colors.accent : colors.lineStrong}
-        strokeWidth={2}
+        strokeWidth={2.2}
       />
       <SvgText
         x={x}
         y={y + 4.5}
         textAnchor="middle"
-        fontSize={12}
+        fontSize={12.5}
         fontWeight="800"
         fill={passed ? colors.accentInk : colors.ink}
       >
@@ -68,7 +77,7 @@ function StopMarker({
         x={x}
         y={labelY}
         textAnchor="middle"
-        fontSize={11.5}
+        fontSize={12}
         fontWeight="700"
         fill={isRestStop ? colors.accent : colors.sub}
       >
@@ -98,12 +107,12 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
     >
       <Rect x={0} y={0} width={MAP_VIEWBOX.width} height={MAP_VIEWBOX.height} fill={MAP_LAND} />
 
-      {/* faint map grid */}
+      {/* subtle map grid */}
       {[160, 320, 480, 640].map((x) => (
-        <Path key={`v${x}`} d={`M ${x} 0 V 460`} stroke={MAP_GRID} strokeWidth={1} opacity={0.65} />
+        <Path key={`v${x}`} d={`M ${x} 0 V 460`} stroke={MAP_GRID} strokeWidth={1} opacity={0.75} />
       ))}
       {[115, 230, 345].map((y) => (
-        <Path key={`h${y}`} d={`M 0 ${y} H 800`} stroke={MAP_GRID} strokeWidth={1} opacity={0.65} />
+        <Path key={`h${y}`} d={`M 0 ${y} H 800`} stroke={MAP_GRID} strokeWidth={1} opacity={0.75} />
       ))}
 
       {/* sea and coastline */}
@@ -149,10 +158,10 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
       />
 
       {/* labels */}
-      <SvgText x={168} y={426} textAnchor="middle" fontSize={12.5} fill="#8EACA0" letterSpacing={1.2} fontWeight="600">
+      <SvgText x={168} y={426} textAnchor="middle" fontSize={12.5} fill="#5C829E" letterSpacing={1.2} fontWeight="700">
         駿河湾（合成マップ）
       </SvgText>
-      <SvgText x={782} y={442} textAnchor="end" fontSize={9.5} fill="#A4B8AF">
+      <SvgText x={782} y={442} textAnchor="end" fontSize={10} fill="#6C8DA6" fontWeight="600">
         実際の道路形状・方位とは異なります
       </SvgText>
 
@@ -161,7 +170,7 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
         points={allPoints}
         fill="none"
         stroke={colors.surface}
-        strokeWidth={13}
+        strokeWidth={14}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -169,7 +178,7 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
         points={allPoints}
         fill="none"
         stroke={MAP_ROUTE_BASE}
-        strokeWidth={7}
+        strokeWidth={7.5}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -177,33 +186,33 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
         points={traveledPoints}
         fill="none"
         stroke={colors.accent}
-        strokeWidth={7}
+        strokeWidth={7.5}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
 
       {/* departure and destination */}
-      <Circle cx={92} cy={188} r={9} fill={colors.surface} stroke={colors.accent} strokeWidth={3} />
-      <Circle cx={92} cy={188} r={3} fill={colors.accent} />
-      <SvgText x={92} y={143} textAnchor="middle" fontSize={15} fontWeight="800" fill={colors.ink}>
+      <Circle cx={92} cy={188} r={9.5} fill={colors.surface} stroke={colors.accent} strokeWidth={3} />
+      <Circle cx={92} cy={188} r={3.5} fill={colors.accent} />
+      <SvgText x={92} y={142} textAnchor="middle" fontSize={15.5} fontWeight="800" fill={colors.ink}>
         東京
       </SvgText>
-      <SvgText x={92} y={159} textAnchor="middle" fontSize={10.5} fill={colors.sub}>
+      <SvgText x={92} y={159} textAnchor="middle" fontSize={11} fontWeight="600" fill={colors.sub}>
         07:00 出発
       </SvgText>
 
       <Circle
         cx={706}
         cy={300}
-        r={snapshot.phase === 'arrived' ? 11 : 9}
+        r={snapshot.phase === 'arrived' ? 11.5 : 9.5}
         fill={snapshot.phase === 'arrived' ? colors.accent : colors.surface}
         stroke={colors.accent}
         strokeWidth={3}
       />
-      <SvgText x={706} y={252} textAnchor="middle" fontSize={15} fontWeight="800" fill={colors.ink}>
+      <SvgText x={706} y={251} textAnchor="middle" fontSize={15.5} fontWeight="800" fill={colors.ink}>
         静岡
       </SvgText>
-      <SvgText x={706} y={268} textAnchor="middle" fontSize={10.5} fill={colors.sub}>
+      <SvgText x={706} y={268} textAnchor="middle" fontSize={11} fontWeight="600" fill={colors.sub}>
         10:20 到着予定
       </SvgText>
 
@@ -227,22 +236,22 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
       {restStop && snapshot.simMinute >= 20 && snapshot.simMinute < 80 ? (
         <G>
           <Rect
-            x={stopPositions[0].point.x - 37}
-            y={stopPositions[0].point.y + 40}
-            width={74}
-            height={22}
-            rx={11}
+            x={stopPositions[0].point.x - 46}
+            y={stopPositions[0].point.y + 42}
+            width={92}
+            height={24}
+            rx={12}
             fill={colors.accentSoft}
             stroke={colors.accentLine}
-            strokeWidth={1}
+            strokeWidth={1.2}
           />
           <SvgText
             x={stopPositions[0].point.x}
-            y={stopPositions[0].point.y + 55}
+            y={stopPositions[0].point.y + 58}
             textAnchor="middle"
             fontSize={10.5}
-            fontWeight="700"
-            fill={colors.accent}
+            fontWeight="800"
+            fill={colors.accentOnSoft}
           >
             休憩 07:20-08:20
           </SvgText>
@@ -252,13 +261,13 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
       {/* moving truck marker */}
       <G transform={`translate(${truck.x} ${truck.y})`}>
         {snapshot.parkingBrake ? (
-          <Circle r={26} fill="none" stroke={colors.accent} strokeWidth={2} opacity={0.22} />
+          <Circle r={28} fill={colors.accentSoft} fillOpacity={0.35} stroke={colors.accent} strokeWidth={2} opacity={0.45} />
         ) : null}
         <G transform={`rotate(${truck.angleDeg})`}>
-          <Circle r={19} fill={colors.surface} stroke={colors.accentLine} strokeWidth={1.5} />
+          <Circle r={20} fill={colors.surface} stroke={colors.accent} strokeWidth={2} />
           <G transform="translate(-18 -11)">
             <Rect x={0} y={2} width={23} height={15} rx={3} fill={colors.accent} />
-            <Rect x={4} y={5} width={3.5} height={8} rx={1.2} fill={colors.surface} opacity={0.32} />
+            <Rect x={4} y={5} width={3.5} height={8} rx={1.2} fill={colors.surface} opacity={0.35} />
             <Path d="M 23 6 L 30 6 L 35 11 L 35 17 L 23 17 Z" fill={colors.accent} />
             <Rect x={25} y={8} width={5} height={5} rx={1} fill={colors.accentSoft} />
             <Circle cx={7} cy={18} r={3.4} fill={colors.ink} />
@@ -269,15 +278,15 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
         </G>
       </G>
 
-      {/* fixed simulation clock pill (avoids colliding with map labels) */}
+      {/* fixed simulation clock pill */}
       <G transform="translate(712 30)">
-        <Rect x={-44} y={-12} width={88} height={24} rx={12} fill={colors.surface} stroke={colors.line} strokeWidth={1} />
+        <Rect x={-48} y={-14} width={96} height={28} rx={14} fill={colors.surface} stroke={colors.line} strokeWidth={1.2} />
         <SvgText
           x={0}
-          y={4}
+          y={4.5}
           textAnchor="middle"
-          fontSize={11.5}
-          fontWeight="700"
+          fontSize={12.5}
+          fontWeight="800"
           fill={colors.ink}
           fontFamily={monoFont}
         >

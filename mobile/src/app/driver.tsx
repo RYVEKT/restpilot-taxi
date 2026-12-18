@@ -1,12 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Icon } from '@/components/Icons';
 import { RouteStrip } from '@/components/RouteStrip';
 import { VehicleCard } from '@/components/VehicleCard';
 import {
   Badge,
   Btn,
   Bullet,
+  Callout,
   Card,
   Chip,
   ChipRow,
@@ -15,9 +17,15 @@ import {
   Eyebrow,
   FieldLabel,
   Hint,
+  InsetGroup,
+  InsetRow,
   ModeBadge,
   Screen,
   SectionTitle,
+  SegmentedControl,
+  StepProgress,
+  TopNavBar,
+  type StepItem,
 } from '@/components/ui';
 import {
   fetchEta,
@@ -31,7 +39,7 @@ import {
 import { errorMessage } from '@/lib/errors';
 import { feedbackLabel, formatDuration, formatTimestamp } from '@/lib/format';
 import { FREE_FLOW_MINUTES } from '@/lib/planner';
-import { colors, fontSize, maxWidth, radius, space } from '@/lib/theme';
+import { colors, fontSize, maxWidth, radius, space, tabularNums, touchTarget } from '@/lib/theme';
 import type {
   DriverId,
   EtaInfo,
@@ -276,22 +284,49 @@ function DriverSession({ identity }: { identity: DriverId }) {
     detectedRest !== undefined &&
     detectedRest.stop_id === savedPlan.selected_stop;
 
+  const steps: StepItem[] = [
+    {
+      id: 'condition',
+      label: '体調確認',
+      status: condition === 'ok' ? 'done' : condition === 'concern' ? 'blocked' : 'active',
+    },
+    {
+      id: 'trip',
+      label: '運行条件',
+      status:
+        condition !== 'ok' ? 'upcoming' : reco !== null || savedPlan !== null ? 'done' : 'active',
+    },
+    {
+      id: 'reco',
+      label: '休憩提案',
+      status:
+        condition !== 'ok'
+          ? 'upcoming'
+          : savedPlan !== null
+            ? 'done'
+            : reco !== null
+              ? 'active'
+              : 'upcoming',
+    },
+    {
+      id: 'record',
+      label: '実績記録',
+      status: savedPlan?.rest_record ? 'done' : savedPlan ? 'active' : 'upcoming',
+    },
+  ];
+
   return (
     <Screen width={maxWidth.driver}>
-      <View style={styles.topBar}>
-        <Pressable
-          onPress={() => router.replace('/')}
-          hitSlop={10}
-          accessibilityRole="button"
-          style={styles.backButton}
-        >
-          <Text style={styles.backText}>← 戻る</Text>
-        </Pressable>
-        <View style={styles.topRight}>
-          <DemoBanner />
-          <ModeBadge mode={mode} />
-        </View>
-      </View>
+      <TopNavBar
+        backLabel="ホーム"
+        onBack={() => router.replace('/')}
+        right={
+          <>
+            <DemoBanner />
+            <ModeBadge mode={mode} />
+          </>
+        }
+      />
 
       <View style={styles.pageHead}>
         <Eyebrow>DRIVER</Eyebrow>
@@ -299,12 +334,17 @@ function DriverSession({ identity }: { identity: DriverId }) {
         <Text style={styles.pageSubtitle}>きょうの休憩を、無理なく計画する。</Text>
       </View>
 
+      <StepProgress steps={steps} />
+
       <VehicleCard vehicle={vehicle} error={vehicleError} />
 
       {/* 01 condition */}
-      <SectionTitle index="01" title="コンディション" />
+      <SectionTitle index="01" title="コンディション" subtitle="出発前の睡眠と体調を確認" />
       <Card>
         <View style={styles.sleepHeader}>
+          <View style={styles.sleepIconBox}>
+            <Icon name="moon" size={20} color={colors.accent} strokeWidth={2.1} />
+          </View>
           <View style={{ flex: 1 }}>
             <Eyebrow>きょうの睡眠</Eyebrow>
             <Text style={styles.sleepBig}>{sleepBig}</Text>
@@ -317,6 +357,17 @@ function DriverSession({ identity }: { identity: DriverId }) {
           <Badge label={sleepMode === 'auto' ? MOCK_SLEEP.source : '手入力'} tone="neutral" />
         </View>
 
+        <View style={{ marginTop: 16 }}>
+          <SegmentedControl
+            value={sleepMode}
+            onChange={setSleepMode}
+            options={[
+              { label: '自動取得（モック）', value: 'auto' },
+              { label: '手入力', value: 'manual' },
+            ]}
+          />
+        </View>
+
         {sleepMode === 'manual' ? (
           <View style={styles.manualRow}>
             <View style={{ flex: 1 }}>
@@ -326,6 +377,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
                 onChangeText={setManualHours}
                 keyboardType="number-pad"
                 placeholder="6"
+                placeholderTextColor={colors.faint}
                 maxLength={2}
                 style={styles.input}
               />
@@ -337,6 +389,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
                 onChangeText={setManualMinutes}
                 keyboardType="number-pad"
                 placeholder="40"
+                placeholderTextColor={colors.faint}
                 maxLength={2}
                 style={styles.input}
               />
@@ -344,55 +397,111 @@ function DriverSession({ identity }: { identity: DriverId }) {
           </View>
         ) : null}
 
-        <Pressable
-          onPress={() => setSleepMode(sleepMode === 'auto' ? 'manual' : 'auto')}
-          hitSlop={8}
-          accessibilityRole="button"
-          style={{ marginTop: 12, alignSelf: 'flex-start' }}
-        >
-          <Text style={styles.linkText}>
-            {sleepMode === 'auto' ? '手入力に切り替える' : '自動取得（モック）に戻す'}
+        <View style={styles.privacyRow}>
+          <Icon name="shield-check" size={14} color={colors.faint} strokeWidth={2} />
+          <Text style={styles.privacyNote}>
+            睡眠の情報はこの端末の中だけで使い、サーバーには送信しません。
           </Text>
-        </Pressable>
-
-        <Text style={styles.privacyNote}>
-          睡眠の情報はこの端末の中だけで使い、サーバーには送信しません。
-        </Text>
+        </View>
 
         <Divider />
 
-        <FieldLabel>出発前の体調チェック</FieldLabel>
+        <FieldLabel required>出発前の体調チェック</FieldLabel>
         <Text style={styles.conditionQuestion}>眠気や体調に不安はありますか？</Text>
-        <ChipRow>
-          <Chip
-            label="問題ない"
-            selected={condition === 'ok'}
+
+        <View style={styles.conditionGrid}>
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ selected: condition === 'ok' }}
             onPress={() => {
               setCondition('ok');
               resetPlan();
             }}
-          />
-          <Chip
-            label="不安がある"
-            selected={condition === 'concern'}
+            style={({ pressed }) => [
+              styles.conditionOption,
+              condition === 'ok' && styles.conditionOptionOk,
+              pressed && { opacity: 0.85 },
+            ]}
+          >
+            <View
+              style={[
+                styles.conditionOptionIcon,
+                condition === 'ok' && { backgroundColor: colors.accent },
+              ]}
+            >
+              <Icon
+                name="check"
+                size={16}
+                color={condition === 'ok' ? colors.accentInk : colors.sub}
+                strokeWidth={2.6}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[
+                  styles.conditionOptionTitle,
+                  condition === 'ok' && { color: colors.accentOnSoft },
+                ]}
+              >
+                問題ない
+              </Text>
+              <Text style={styles.conditionOptionSub}>運行条件へ進む</Text>
+            </View>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ selected: condition === 'concern' }}
             onPress={() => {
               setCondition('concern');
               resetPlan();
             }}
-          />
-        </ChipRow>
+            style={({ pressed }) => [
+              styles.conditionOption,
+              condition === 'concern' && styles.conditionOptionConcern,
+              pressed && { opacity: 0.85 },
+            ]}
+          >
+            <View
+              style={[
+                styles.conditionOptionIcon,
+                condition === 'concern' && { backgroundColor: colors.danger },
+              ]}
+            >
+              <Icon
+                name="alert-triangle"
+                size={15}
+                color={condition === 'concern' ? colors.surface : colors.sub}
+                strokeWidth={2.4}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[
+                  styles.conditionOptionTitle,
+                  condition === 'concern' && { color: colors.dangerOnSoft },
+                ]}
+              >
+                不安がある
+              </Text>
+              <Text style={styles.conditionOptionSub}>安全確保を優先</Text>
+            </View>
+          </Pressable>
+        </View>
+
         {condition === null ? (
-          <View style={{ marginTop: 10 }}>
+          <View style={{ marginTop: 12 }}>
             <Hint>選択してください。確認できるまで計画は作成できません。</Hint>
           </View>
         ) : null}
         {condition === 'concern' ? (
-          <View style={styles.blockBox}>
-            <Text style={styles.blockTitle}>運転よりも安全確保を優先してください</Text>
-            <Text style={styles.blockText}>
-              眠気や体調に不安があるときは出発計画を作成できません。無理に運転を続けず、安全な場所で休憩してください。
-            </Text>
-          </View>
+          <Callout
+            tone="danger"
+            title="運転よりも安全確保を優先してください"
+            style={{ marginTop: 14 }}
+          >
+            眠気や体調に不安があるときは出発計画を作成できません。無理に運転を続けず、安全な場所で休憩してください。
+          </Callout>
         ) : null}
       </Card>
 
@@ -400,10 +509,15 @@ function DriverSession({ identity }: { identity: DriverId }) {
         <>
           <SectionTitle index="02" title="運行条件" />
           <Card tone="muted" style={styles.lockedCard}>
-            <Text style={styles.lockedTitle}>体調チェック後に進めます</Text>
-            <Text style={styles.lockedText}>
-              「問題ない」を選ぶと、運行条件の入力と休憩の提案ができます。
-            </Text>
+            <View style={styles.lockedRow}>
+              <Icon name="info" size={18} color={colors.faint} strokeWidth={2.2} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.lockedTitle}>体調チェック後に進めます</Text>
+                <Text style={styles.lockedText}>
+                  「問題ない」を選ぶと、運行条件の入力と休憩の提案ができます。
+                </Text>
+              </View>
+            </View>
           </Card>
         </>
       ) : null}
@@ -411,7 +525,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
       {condition === 'ok' ? (
         <>
           {/* 02 trip inputs */}
-          <SectionTitle index="02" title="運行条件" />
+          <SectionTitle index="02" title="運行条件" subtitle="出発時刻・休憩目標・納品期限を設定" />
           <Card>
             <FieldLabel>出発時刻</FieldLabel>
             <ChipRow>
@@ -428,7 +542,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
               ))}
             </ChipRow>
 
-            <View style={{ height: space.lg }} />
+            <View style={{ height: space.xl }} />
             <FieldLabel>目標の休憩時間</FieldLabel>
             <ChipRow>
               {REST_TARGET_OPTIONS.map((minutes) => (
@@ -444,7 +558,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
               ))}
             </ChipRow>
 
-            <View style={{ height: space.lg }} />
+            <View style={{ height: space.xl }} />
             <FieldLabel>早めの休憩（予約）</FieldLabel>
             <ChipRow>
               <Chip
@@ -465,7 +579,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
               />
             </ChipRow>
 
-            <View style={{ height: space.lg }} />
+            <View style={{ height: space.xl }} />
             <FieldLabel>納品期限（到着予定の確認用）</FieldLabel>
             <ChipRow>
               {DEADLINE_OPTIONS.map((time) => (
@@ -481,16 +595,22 @@ function DriverSession({ identity }: { identity: DriverId }) {
               ))}
             </ChipRow>
 
-            <Text style={styles.routeNote}>
-              デモ区間：東京 → 静岡（休憩なし {FREE_FLOW_MINUTES}分） ・ 停車候補 A / B / C
-            </Text>
+            <View style={styles.routeNoteBox}>
+              <Icon name="route" size={15} color={colors.sub} strokeWidth={2} />
+              <Text style={styles.routeNote}>
+                デモ区間：東京 → 静岡（休憩なし {FREE_FLOW_MINUTES}分） ・ 停車候補 A / B / C
+              </Text>
+            </View>
           </Card>
 
           <View style={{ height: space.md }} />
 
           <Card tone="muted">
             <View style={styles.scenarioHead}>
-              <Eyebrow>実験用シナリオ</Eyebrow>
+              <View style={styles.scenarioTitleRow}>
+                <Icon name="sliders" size={15} color={colors.sub} strokeWidth={2.2} />
+                <Eyebrow>実験用シナリオ</Eyebrow>
+              </View>
               <Badge label="デモ条件" tone="neutral" />
             </View>
 
@@ -523,7 +643,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
               />
             </ChipRow>
 
-            <View style={{ height: space.lg }} />
+            <View style={{ height: space.xl }} />
             <FieldLabel>渋滞による遅れ（シナリオ）</FieldLabel>
             <ChipRow>
               {[0, 11, 20].map((minutes) => (
@@ -544,6 +664,8 @@ function DriverSession({ identity }: { identity: DriverId }) {
               <Btn
                 label={etaLoading ? '取得中…' : '渋滞情報を取得'}
                 variant="secondary"
+                icon="refresh-cw"
+                compact
                 onPress={() => void handleFetchEta()}
                 disabled={etaLoading}
               />
@@ -561,23 +683,25 @@ function DriverSession({ identity }: { identity: DriverId }) {
               ) : null}
             </View>
             {etaError ? (
-              <View style={{ marginTop: 8 }}>
+              <View style={{ marginTop: 10 }}>
                 <Hint tone="danger">{etaError}</Hint>
               </View>
             ) : null}
             {eta ? <Text style={styles.etaNote}>{eta.note}</Text> : null}
+
             <Pressable
               onPress={() => void Linking.openURL('https://ihighway.jp/')}
               hitSlop={8}
               accessibilityRole="link"
-              style={{ marginTop: 14, alignSelf: 'flex-start' }}
+              style={({ pressed }) => [styles.externalLinkRow, pressed && { opacity: 0.72 }]}
             >
-              <Text style={styles.linkText}>NEXCO中日本の渋滞情報（外部サイト）↗</Text>
+              <Text style={styles.externalLinkText}>NEXCO中日本の渋滞情報（外部サイト）</Text>
+              <Icon name="external-link" size={14} color={colors.accent} strokeWidth={2.2} />
             </Pressable>
           </Card>
 
           {/* 03 recommendation */}
-          <SectionTitle index="03" title="休憩の提案" />
+          <SectionTitle index="03" title="休憩の提案" subtitle="条件に基づく最適な停車候補" />
           <Card>
             {!reco ? (
               <>
@@ -592,56 +716,53 @@ function DriverSession({ identity }: { identity: DriverId }) {
                 <Btn
                   testID="recommend-button"
                   label={recoLoading ? '計算中…' : '休憩を提案する'}
+                  icon="route"
                   onPress={() => void handleRecommend()}
                   disabled={recoLoading}
-                  style={{ marginTop: 16 }}
+                  style={{ marginTop: 18 }}
                 />
               </>
             ) : reco.outcome === 'ok' ? (
               <>
                 <View style={styles.recoHead}>
+                  <View style={styles.recoIconBox}>
+                    <Icon name="map-pin" size={20} color={colors.accent} strokeWidth={2.2} />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Eyebrow>おすすめの休憩</Eyebrow>
                     <Text style={styles.recoTitle}>{reco.stop_name}</Text>
                   </View>
-                  <Badge label="駐車場 空き確認済み" tone="accent" />
+                  <Badge label="駐車場 空き確認済み" tone="accent" icon="check" />
                 </View>
 
                 <RouteStrip selectedStop={reco.selected_stop} />
 
-                <View style={styles.timeTable}>
-                  <View style={styles.timeRow}>
-                    <Text style={styles.timeLabel}>休憩</Text>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.timeValue}>
-                        {reco.rest_start_time} 〜 {reco.rest_end_time}
-                      </Text>
-                      <Text style={styles.timeSub}>{reco.rest_minutes}分</Text>
-                    </View>
-                  </View>
-                  <View style={styles.timeRow}>
-                    <Text style={styles.timeLabel}>到着予定</Text>
-                    <Text style={styles.timeValue}>{reco.estimated_arrival_time}</Text>
-                  </View>
-                  <View style={[styles.timeRow, { borderBottomWidth: 0 }]}>
-                    <Text style={styles.timeLabel}>出発</Text>
-                    <Text style={styles.timeValue}>
-                      {reco.departure_time}
-                      {reco.delay_minutes > 0 ? ` ・ 渋滞遅れ +${reco.delay_minutes}分` : ''}
-                    </Text>
-                  </View>
-                </View>
+                <InsetGroup style={{ marginTop: 16 }}>
+                  <InsetRow
+                    label="休憩"
+                    value={`${reco.rest_start_time} 〜 ${reco.rest_end_time}`}
+                    sub={`${reco.rest_minutes}分`}
+                    tone="accent"
+                  />
+                  <InsetRow label="到着予定" value={reco.estimated_arrival_time} />
+                  <InsetRow
+                    label="出発"
+                    value={`${reco.departure_time}${reco.delay_minutes > 0 ? ` ・ 渋滞遅れ +${reco.delay_minutes}分` : ''}`}
+                    last
+                  />
+                </InsetGroup>
 
                 {reco.delivery_conflict ? (
-                  <Card tone="warn" style={{ marginTop: 12 }}>
-                    <Text style={styles.warnTitle}>納品期限を過ぎる見込みです</Text>
-                    <Text style={styles.warnText}>
-                      休憩時間は削らず、出発時刻の見直しを検討してください。
-                    </Text>
-                  </Card>
+                  <Callout
+                    tone="warn"
+                    title="納品期限を過ぎる見込みです"
+                    style={{ marginTop: 14 }}
+                  >
+                    休憩時間は削らず、出発時刻の見直しを検討してください。
+                  </Callout>
                 ) : null}
 
-                <View style={{ marginTop: 16, gap: 9 }}>
+                <View style={{ marginTop: 18, gap: 10 }}>
                   {reco.reasons.slice(0, 2).map((reason, index) => (
                     <Bullet key={index}>{reason}</Bullet>
                   ))}
@@ -649,7 +770,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
 
                 <Divider />
                 <Eyebrow>ほかの候補</Eyebrow>
-                <View style={{ marginTop: 10, gap: 10 }}>
+                <View style={{ marginTop: 12, gap: 10 }}>
                   {reco.alternatives
                     .filter((alt) => alt.status !== 'selected')
                     .map((alt) => (
@@ -664,45 +785,41 @@ function DriverSession({ identity }: { identity: DriverId }) {
                 </View>
 
                 {recoError ? (
-                  <View style={{ marginTop: 10 }}>
+                  <View style={{ marginTop: 12 }}>
                     <Hint tone="danger">{recoError}</Hint>
                   </View>
                 ) : null}
 
                 {savedPlan ? (
-                  <View style={styles.savedBox}>
-                    <Badge label="計画を保存しました" tone="accent" />
-                    <Text style={styles.savedText}>
-                      {savedPlan.stop_name} ・ {savedPlan.rest_minutes}分（
-                      {savedPlan.rest_start_time}〜{savedPlan.rest_end_time}）
-                    </Text>
-                    <Text style={styles.savedSub}>
-                      車両 {savedPlan.vehicle?.plate_number ?? '未紐付け'} ・ 下の「実績の記録」に進んでください。
-                    </Text>
-                  </View>
+                  <Callout tone="accent" title="計画を保存しました" style={{ marginTop: 18 }}>
+                    {savedPlan.stop_name} ・ {savedPlan.rest_minutes}分（
+                    {savedPlan.rest_start_time}〜{savedPlan.rest_end_time}）{'\n'}
+                    車両 {savedPlan.vehicle?.plate_number ?? '未紐付け'} ・ 下の「実績の記録」に進んでください。
+                  </Callout>
                 ) : (
                   <Btn
                     testID="save-plan-button"
                     label={savingPlan ? '保存中…' : 'この休憩で計画する'}
+                    icon="check"
                     onPress={() => void handleSavePlan()}
                     disabled={savingPlan}
-                    style={{ marginTop: 18 }}
+                    style={{ marginTop: 20 }}
                   />
                 )}
               </>
             ) : (
               <>
-                <Badge label="条件の見直しが必要" tone="warn" />
-                <Text style={styles.replanTitle}>この条件では休憩地を選べません</Text>
-                <Text style={styles.replanMessage}>{reco.message}</Text>
-                <View style={{ gap: 9, marginTop: 14 }}>
+                <Callout tone="warn" title="この条件では休憩地を選べません">
+                  {reco.message}
+                </Callout>
+                <View style={{ gap: 10, marginTop: 16 }}>
                   {reco.reasons.map((reason, index) => (
                     <Bullet key={index}>{reason}</Bullet>
                   ))}
                 </View>
                 <Divider />
                 <Eyebrow>候補ごとの判定</Eyebrow>
-                <View style={{ marginTop: 10, gap: 10 }}>
+                <View style={{ marginTop: 12, gap: 10 }}>
                   {reco.alternatives.map((alt) => (
                     <View key={alt.stop_id} style={styles.altRow}>
                       <Badge label={`${alt.stop_id}地点`} tone="neutral" />
@@ -713,8 +830,9 @@ function DriverSession({ identity }: { identity: DriverId }) {
                 <Btn
                   label="条件を変えてもう一度"
                   variant="secondary"
+                  icon="rotate-ccw"
                   onPress={resetPlan}
-                  style={{ marginTop: 16 }}
+                  style={{ marginTop: 18 }}
                 />
               </>
             )}
@@ -725,27 +843,40 @@ function DriverSession({ identity }: { identity: DriverId }) {
       {/* 04 rest record */}
       {savedPlan ? (
         <>
-          <SectionTitle index="04" title="実績の記録" />
+          <SectionTitle index="04" title="実績の記録" subtitle="駐車確認と休憩実績を登録" />
           <Card>
             {savedPlan.rest_record ? (
               <>
                 <View style={styles.successHead}>
                   <View style={styles.successMark}>
-                    <Text style={styles.successMarkText}>✓</Text>
+                    <Icon name="check" size={20} color={colors.accentInk} strokeWidth={2.8} />
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, gap: 4 }}>
                     <Badge label="記録済み" tone="accent" />
                     <Text style={styles.successTitle}>休憩を記録しました</Text>
                   </View>
                 </View>
-                <Text style={styles.successText}>
-                  実績 {savedPlan.rest_record.actual_start_time}〜{savedPlan.rest_record.actual_end_time}（
-                  {savedPlan.rest_record.rest_minutes}分）
-                </Text>
-                <Text style={styles.successText}>
-                  駐車場：{feedbackLabel(savedPlan.rest_record.parking_feedback)} ・ 記録方法：
-                  {savedPlan.rest_record.recorded_via === 'vehicle_sensor' ? '車両センサー' : '手入力'}
-                </Text>
+                <InsetGroup style={{ marginTop: 16 }}>
+                  <InsetRow
+                    label="休憩実績"
+                    value={`${savedPlan.rest_record.actual_start_time} 〜 ${savedPlan.rest_record.actual_end_time}`}
+                    sub={`${savedPlan.rest_record.rest_minutes}分`}
+                    tone="accent"
+                  />
+                  <InsetRow
+                    label="駐車場"
+                    value={feedbackLabel(savedPlan.rest_record.parking_feedback)}
+                  />
+                  <InsetRow
+                    label="記録方法"
+                    value={
+                      savedPlan.rest_record.recorded_via === 'vehicle_sensor'
+                        ? '車両センサー'
+                        : '手入力'
+                    }
+                    last
+                  />
+                </InsetGroup>
               </>
             ) : (
               <>
@@ -757,8 +888,11 @@ function DriverSession({ identity }: { identity: DriverId }) {
                 {detectedRest ? (
                   <View style={[styles.vehicleSync, vehicleMatchesPlan && styles.vehicleSyncReady]}>
                     <View style={styles.vehicleSyncHead}>
-                      <View style={{ flex: 1 }}>
-                        <Eyebrow>車両センサーからの候補</Eyebrow>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <View style={styles.vehicleSyncLabelRow}>
+                          <Icon name="radio" size={14} color={colors.accent} strokeWidth={2.2} />
+                          <Eyebrow>車両センサーからの候補</Eyebrow>
+                        </View>
                         <Text style={styles.vehicleSyncText}>
                           {vehicleMatchesPlan
                             ? `${detectedRest.stop_name}で ${detectedRest.start_time}〜${detectedRest.end_time} の停車を検知しました。`
@@ -771,9 +905,11 @@ function DriverSession({ identity }: { identity: DriverId }) {
                       <Btn
                         testID="vehicle-autofill-button"
                         label="この記録を反映する"
-                        variant="secondary"
+                        variant="tonal"
+                        icon="check"
+                        compact
                         onPress={applyVehicleEvidence}
-                        style={{ marginTop: 10 }}
+                        style={{ marginTop: 12 }}
                       />
                     ) : null}
                   </View>
@@ -788,12 +924,18 @@ function DriverSession({ identity }: { identity: DriverId }) {
                       return next;
                     })
                   }
-                  style={styles.checkRow}
+                  style={({ pressed }) => [
+                    styles.checkRow,
+                    parkedConfirmed && styles.checkRowActive,
+                    pressed && { opacity: 0.85 },
+                  ]}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: parkedConfirmed }}
                 >
                   <View style={[styles.checkbox, parkedConfirmed && styles.checkboxOn]}>
-                    {parkedConfirmed ? <Text style={styles.checkboxMark}>✓</Text> : null}
+                    {parkedConfirmed ? (
+                      <Icon name="check" size={14} color={colors.accentInk} strokeWidth={3} />
+                    ) : null}
                   </View>
                   <Text style={styles.checkLabel}>駐車できたことを確認しました</Text>
                 </Pressable>
@@ -808,6 +950,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
                         setRestRecordedVia('manual');
                       }}
                       placeholder="08:50"
+                      placeholderTextColor={colors.faint}
                       maxLength={5}
                       style={styles.input}
                     />
@@ -821,12 +964,14 @@ function DriverSession({ identity }: { identity: DriverId }) {
                         setRestRecordedVia('manual');
                       }}
                       placeholder="09:50"
+                      placeholderTextColor={colors.faint}
                       maxLength={5}
                       style={styles.input}
                     />
                   </View>
                 </View>
 
+                <View style={{ height: space.lg }} />
                 <FieldLabel>駐車場はどうでしたか？</FieldLabel>
                 <ChipRow>
                   <Chip
@@ -856,13 +1001,13 @@ function DriverSession({ identity }: { identity: DriverId }) {
                 </ChipRow>
 
                 {restRecordedVia === 'vehicle_sensor' ? (
-                  <View style={{ marginTop: 10 }}>
-                    <Badge label="車両センサーの記録を反映中" tone="accent" />
+                  <View style={{ marginTop: 12 }}>
+                    <Badge label="車両センサーの記録を反映中" tone="accent" icon="radio" />
                   </View>
                 ) : null}
 
                 {restError ? (
-                  <View style={{ marginTop: 10 }}>
+                  <View style={{ marginTop: 12 }}>
                     <Hint tone="danger">{restError}</Hint>
                   </View>
                 ) : null}
@@ -870,9 +1015,10 @@ function DriverSession({ identity }: { identity: DriverId }) {
                 <Btn
                   testID="save-rest-button"
                   label={restSaving ? '記録中…' : '実績を記録する'}
+                  icon="check"
                   onPress={() => void handleRecordRest()}
                   disabled={restSaving}
-                  style={{ marginTop: 16 }}
+                  style={{ marginTop: 18 }}
                 />
               </>
             )}
@@ -884,7 +1030,15 @@ function DriverSession({ identity }: { identity: DriverId }) {
       <SectionTitle
         index={historySectionIndex}
         title="これまでの記録"
-        right={<Btn label="更新" variant="ghost" onPress={() => void loadHistory()} />}
+        right={
+          <Btn
+            label="更新"
+            variant="ghost"
+            icon="refresh-cw"
+            compact
+            onPress={() => void loadHistory()}
+          />
+        }
       />
       <Card>
         {historyError ? (
@@ -894,7 +1048,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
         ) : history.plans.length === 0 ? (
           <Text style={styles.emptyText}>まだ計画はありません。</Text>
         ) : (
-          <View style={{ gap: 14 }}>
+          <View style={{ gap: 16 }}>
             {history.plans.map((plan, index) => (
               <View
                 key={plan.id}
@@ -902,7 +1056,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
                   index > 0 && {
                     borderTopWidth: 1,
                     borderTopColor: colors.line,
-                    paddingTop: 14,
+                    paddingTop: 16,
                   },
                 ]}
               >
@@ -912,7 +1066,8 @@ function DriverSession({ identity }: { identity: DriverId }) {
                   </Text>
                   <Badge
                     label={plan.rest_record ? '記録済み' : '予定'}
-                    tone={plan.rest_record ? 'accent' : 'neutral'}
+                    tone={plan.rest_record ? 'accent' : 'info'}
+                    dot
                   />
                 </View>
                 <Text style={styles.historySub}>
@@ -927,14 +1082,13 @@ function DriverSession({ identity }: { identity: DriverId }) {
                     {plan.rest_record.recorded_via === 'vehicle_sensor' ? '車両センサー' : '手入力'}
                   </Text>
                 ) : (
-                  <Pressable
+                  <Btn
+                    label="この計画の実績を記録する"
+                    variant="tonal"
+                    compact
                     onPress={() => startRecordingFromHistory(plan)}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    style={{ alignSelf: 'flex-start', marginTop: 7 }}
-                  >
-                    <Text style={styles.linkText}>この計画の実績を記録する</Text>
-                  </Pressable>
+                    style={{ alignSelf: 'flex-start', marginTop: 10 }}
+                  />
                 )}
                 <Text style={styles.historyMeta}>
                   {formatTimestamp(plan.created_at)}
@@ -954,23 +1108,7 @@ function DriverSession({ identity }: { identity: DriverId }) {
 }
 
 const styles = StyleSheet.create({
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: space.xl,
-  },
-  topRight: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  backButton: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  backText: { fontSize: fontSize.small, fontWeight: '600', color: colors.sub },
-  pageHead: { marginBottom: space.xl },
+  pageHead: { marginBottom: space.lg },
   pageTitle: {
     fontSize: fontSize.hero,
     fontWeight: '800',
@@ -978,155 +1116,234 @@ const styles = StyleSheet.create({
     letterSpacing: -0.7,
     marginTop: 6,
   },
-  pageSubtitle: { fontSize: fontSize.body, color: colors.sub, marginTop: 5, lineHeight: 22 },
-  sleepHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  pageSubtitle: { fontSize: fontSize.body, color: colors.sub, marginTop: 5, lineHeight: 24 },
+
+  sleepHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  sleepIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.sm,
+    backgroundColor: colors.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sleepBig: {
     fontSize: 32,
     fontWeight: '800',
     color: colors.ink,
-    marginTop: 6,
-    letterSpacing: -0.6,
+    marginTop: 4,
+    letterSpacing: -0.7,
+    ...tabularNums,
   },
-  sleepSub: { fontSize: fontSize.small, color: colors.sub, marginTop: 5 },
-  manualRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  sleepSub: { fontSize: fontSize.small, color: colors.sub, marginTop: 3 },
+
+  manualRow: { flexDirection: 'row', gap: 12, marginTop: 16 },
   input: {
-    borderWidth: 1,
+    minHeight: 48,
+    borderWidth: 1.5,
     borderColor: colors.lineStrong,
     backgroundColor: colors.surface,
-    borderRadius: radius.md - 2,
-    paddingHorizontal: 12,
+    borderRadius: radius.sm,
+    paddingHorizontal: 14,
     paddingVertical: 11,
-    fontSize: 16,
+    fontSize: fontSize.body,
+    fontWeight: '600',
     color: colors.ink,
+    ...tabularNums,
   },
-  linkText: { fontSize: 14, fontWeight: '700', color: colors.accent },
-  privacyNote: { fontSize: fontSize.caption, color: colors.faint, marginTop: 11, lineHeight: 18 },
+
+  privacyRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 7,
+    marginTop: 14,
+  },
+  privacyNote: { flex: 1, fontSize: fontSize.caption, color: colors.faint, lineHeight: 19 },
+
   conditionQuestion: {
     fontSize: fontSize.bodyLg,
-    fontWeight: '700',
+    fontWeight: '800',
     color: colors.ink,
-    marginBottom: 11,
-    letterSpacing: -0.1,
+    marginBottom: 14,
+    letterSpacing: -0.2,
   },
-  blockBox: {
-    marginTop: 12,
-    backgroundColor: colors.dangerSoft,
-    borderWidth: 1,
-    borderColor: colors.dangerLine,
+  conditionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  conditionOption: {
+    flexGrow: 1,
+    flexBasis: 200,
+    minHeight: 62,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     borderRadius: radius.md,
-    padding: 14,
+    borderWidth: 1.5,
+    borderColor: colors.lineInteractive,
+    backgroundColor: colors.surface,
   },
-  blockTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.danger, marginBottom: 5 },
-  blockText: { fontSize: fontSize.small, color: colors.danger, lineHeight: 20 },
+  conditionOptionOk: {
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accent,
+  },
+  conditionOptionConcern: {
+    backgroundColor: colors.dangerSoft,
+    borderColor: colors.danger,
+  },
+  conditionOptionIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  conditionOptionTitle: {
+    fontSize: fontSize.body,
+    fontWeight: '800',
+    color: colors.ink,
+  },
+  conditionOptionSub: {
+    fontSize: fontSize.caption,
+    color: colors.sub,
+    marginTop: 2,
+  },
+
   lockedCard: { paddingVertical: 18 },
+  lockedRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   lockedTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.ink },
-  lockedText: { fontSize: fontSize.small, color: colors.sub, lineHeight: 20, marginTop: 5 },
-  routeNote: { fontSize: fontSize.caption, color: colors.faint, marginTop: 16, lineHeight: 18 },
+  lockedText: { fontSize: fontSize.small, color: colors.sub, lineHeight: 21 },
+
+  routeNoteBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 18,
+    backgroundColor: colors.surfaceLow,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.sm,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  routeNote: { flex: 1, fontSize: fontSize.caption, color: colors.sub, lineHeight: 19 },
+
   scenarioHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  etaRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16, flexWrap: 'wrap' },
-  etaResult: { flex: 1, minWidth: 150, gap: 5 },
-  etaText: { fontSize: fontSize.small, color: colors.ink, fontWeight: '600' },
-  etaNote: { fontSize: fontSize.caption, color: colors.faint, marginTop: 8, lineHeight: 17 },
-  emptyText: { fontSize: fontSize.body, color: colors.sub, lineHeight: 23 },
-  recoHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 2 },
+  scenarioTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  etaRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 18, flexWrap: 'wrap' },
+  etaResult: { flex: 1, minWidth: 160, gap: 6 },
+  etaText: { fontSize: fontSize.small, color: colors.ink, fontWeight: '700', ...tabularNums },
+  etaNote: { fontSize: fontSize.caption, color: colors.sub, marginTop: 10, lineHeight: 19 },
+
+  externalLinkRow: {
+    minHeight: touchTarget.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 12,
+    alignSelf: 'flex-start',
+  },
+  externalLinkText: {
+    fontSize: fontSize.small,
+    fontWeight: '700',
+    color: colors.accent,
+    textDecorationLine: 'underline',
+  },
+
+  emptyText: { fontSize: fontSize.body, color: colors.sub, lineHeight: 25 },
+
+  recoHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 4 },
+  recoIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.sm,
+    backgroundColor: colors.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   recoTitle: {
     fontSize: fontSize.h2,
     fontWeight: '800',
     color: colors.ink,
-    marginTop: 4,
+    marginTop: 3,
     letterSpacing: -0.4,
   },
-  timeTable: {
-    marginTop: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    backgroundColor: colors.bg,
-  },
-  timeRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingVertical: 11,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-    gap: 12,
-  },
-  timeLabel: { width: 66, fontSize: fontSize.caption, fontWeight: '700', color: colors.faint, paddingTop: 2 },
-  timeValue: { flex: 1, fontSize: fontSize.bodyLg, fontWeight: '700', color: colors.ink, lineHeight: 22 },
-  timeSub: { fontSize: fontSize.caption, color: colors.faint, marginTop: 2 },
-  warnTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.warn, marginBottom: 4 },
-  warnText: { fontSize: fontSize.small, color: colors.warn, lineHeight: 19 },
   altRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  altReason: { flex: 1, fontSize: fontSize.small, color: colors.sub, lineHeight: 20 },
-  savedBox: {
-    marginTop: 18,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    paddingTop: 15,
-    gap: 4,
-  },
-  savedText: { fontSize: fontSize.body, fontWeight: '700', color: colors.ink, marginTop: 7 },
-  savedSub: { fontSize: fontSize.small, color: colors.sub, lineHeight: 19 },
-  replanTitle: {
-    fontSize: fontSize.h2,
-    fontWeight: '800',
-    color: colors.ink,
-    marginTop: 12,
-    letterSpacing: -0.3,
-  },
-  replanMessage: { fontSize: fontSize.body, color: colors.sub, lineHeight: 23, marginTop: 7 },
-  successHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 11 },
+  altReason: { flex: 1, fontSize: fontSize.small, color: colors.sub, lineHeight: 21 },
+
+  successHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   successMark: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  successMarkText: { color: colors.accentInk, fontSize: 16, fontWeight: '800' },
-  successTitle: { fontSize: fontSize.h2, fontWeight: '800', color: colors.ink, marginTop: 7 },
-  successText: { fontSize: fontSize.body, color: colors.ink, marginTop: 7, lineHeight: 22 },
+  successTitle: { fontSize: fontSize.h2, fontWeight: '800', color: colors.ink },
+
   vehicleSync: {
-    marginTop: 15,
+    marginTop: 16,
     backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: radius.md,
-    padding: 13,
+    padding: 15,
   },
   vehicleSyncReady: { backgroundColor: colors.accentSoft, borderColor: colors.accentLine },
   vehicleSyncHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  vehicleSyncText: { fontSize: fontSize.small, color: colors.ink, lineHeight: 20, marginTop: 4 },
-  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: 15 },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
+  vehicleSyncLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  vehicleSyncText: { fontSize: fontSize.small, color: colors.ink, lineHeight: 21, fontWeight: '600' },
+
+  checkRow: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: radius.sm,
     borderWidth: 1.5,
+    borderColor: colors.line,
+    backgroundColor: colors.surfaceLow,
+  },
+  checkRowActive: {
+    borderColor: colors.accent,
+    backgroundColor: colors.accentSoft,
+  },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 2,
     borderColor: colors.lineStrong,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkboxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  checkboxMark: { color: colors.accentInk, fontSize: 13, fontWeight: '800' },
-  checkLabel: { fontSize: fontSize.body, fontWeight: '600', color: colors.ink },
+  checkLabel: { flex: 1, fontSize: fontSize.body, fontWeight: '700', color: colors.ink },
+
   historyHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    marginBottom: 5,
+    marginBottom: 6,
   },
-  historyTitle: { flex: 1, fontSize: fontSize.body, fontWeight: '700', color: colors.ink },
-  historySub: { fontSize: fontSize.small, color: colors.sub, lineHeight: 20, marginTop: 2 },
-  historyMeta: { fontSize: fontSize.caption, color: colors.faint, marginTop: 7 },
+  historyTitle: { flex: 1, fontSize: fontSize.body, fontWeight: '800', color: colors.ink },
+  historySub: { fontSize: fontSize.small, color: colors.sub, lineHeight: 21, marginTop: 2, ...tabularNums },
+  historyMeta: { fontSize: fontSize.caption, color: colors.faint, marginTop: 8 },
+
   footnote: {
     fontSize: fontSize.caption,
     color: colors.faint,
-    lineHeight: 18,
+    lineHeight: 20,
     marginTop: space.xxl,
   },
 });
