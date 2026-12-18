@@ -36,6 +36,9 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
   - /driver?id=demo-01 または demo-02 … ドライバー画面
   - /fleet … 配車ダッシュボード（PC ブラウザ向け）
   - /simulation … 運行シミュレーション（合成マップ・走行アニメ・荷室温度/CO2、API/DB 不使用）
+- 公開 Web デモ（Cloudflare Pages）: https://restpilot-v2-3x3.pages.dev/（プロジェクト名: restpilot-v2）
+  mobile/dist/ を静的配信（FastAPI バックエンドは非公開・ローカル専用を維持。
+  /driver と /fleet はオフラインモック動作、/simulation はバックエンド不要で動作）。
 - 現状: 実験版として動作。バックエンド 102 テスト・モバイル 13 テスト（planner 7 + simulation 6）合格、
   Lint・型チェック合格、Web エクスポート成功、Playwright（リポジトリ外）で画面確認・コンソールエラー 0。
   Git HEAD は 9d0433f（origin/main と同期、2026-12-18 時点。未コミット変更なし）。
