@@ -8,6 +8,7 @@ import type {
   HistoryResponse,
   PlanRequest,
   RecordRestRequest,
+  RestRecord,
   SavedPlan,
   VehicleInfo,
   VehicleSummary,
@@ -93,14 +94,24 @@ function vehicleSummary(vehicle: VehicleInfo): VehicleSummary {
   return summary;
 }
 
+function clonePlan(plan: SavedPlan): SavedPlan {
+  return {
+    ...plan,
+    reasons: [...plan.reasons],
+    vehicle: plan.vehicle ? { ...plan.vehicle } : null,
+    rest_record: plan.rest_record ? { ...plan.rest_record } : null,
+  };
+}
+
 let nextPlanId = 1;
 let nextRestId = 1;
-const plans: SavedPlan[] = [];
+let plans: SavedPlan[] = [];
 
-function seed(): void {
+function createSeedPlan(): SavedPlan {
   const created = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-  plans.push({
-    id: nextPlanId++,
+  const planId = nextPlanId++;
+  return {
+    id: planId,
     driver_id: 'demo-02',
     departure_time: '07:00',
     selected_stop: 'A',
@@ -120,7 +131,7 @@ function seed(): void {
     vehicle: vehicleSummary(OFFLINE_VEHICLES['demo-02']),
     rest_record: {
       id: nextRestId++,
-      plan_id: 1,
+      plan_id: planId,
       actual_start_time: '07:25',
       actual_end_time: '08:25',
       rest_minutes: 60,
@@ -128,16 +139,51 @@ function seed(): void {
       recorded_via: 'vehicle_sensor',
       created_at: created,
     },
-  });
+  };
 }
-seed();
+
+export function resetOfflineStore(): void {
+  nextPlanId = 1;
+  nextRestId = 1;
+  plans = [createSeedPlan()];
+}
+
+resetOfflineStore();
+
+function findOverlappingRest(
+  identity: DriverId,
+  excludePlanId: number,
+  startMin: number,
+  endMin: number,
+): RestRecord | null {
+  for (const other of plans) {
+    if (other.driver_id !== identity || !other.rest_record || other.id === excludePlanId) {
+      continue;
+    }
+    const otherStart = parseClock(other.rest_record.actual_start_time);
+    const otherEnd = parseClock(other.rest_record.actual_end_time);
+    if (startMin < otherEnd && otherStart < endMin) {
+      return other.rest_record;
+    }
+  }
+  return null;
+}
 
 export function localEta(scenarioDelay: number): EtaInfo {
   return mockEta(scenarioDelay);
 }
 
 export function localVehicle(identity: DriverId): VehicleInfo {
-  return OFFLINE_VEHICLES[identity];
+  const vehicle = OFFLINE_VEHICLES[identity];
+  return {
+    ...vehicle,
+    telemetry: {
+      ...vehicle.telemetry,
+      rest_detected: vehicle.telemetry.rest_detected
+        ? { ...vehicle.telemetry.rest_detected }
+        : null,
+    },
+  };
 }
 
 export function localSavePlan(identity: DriverId, req: PlanRequest): SavedPlan {
@@ -165,38 +211,43 @@ export function localSavePlan(identity: DriverId, req: PlanRequest): SavedPlan {
     estimated_arrival_time: rec.estimated_arrival_time,
     delay_minutes: rec.delay_minutes,
     delivery_conflict: rec.delivery_conflict,
-    reasons: rec.reasons,
+    reasons: [...rec.reasons],
     created_at: new Date().toISOString(),
     vehicle: vehicleSummary(OFFLINE_VEHICLES[identity]),
     rest_record: null,
   };
-  plans.unshift(plan);
-  return plan;
+  plans = [plan, ...plans];
+  return clonePlan(plan);
 }
 
 export function localRecordRest(identity: DriverId, body: RecordRestRequest): SavedPlan {
-  const plan = plans.find((p) => p.id === body.plan_id);
+  const index = plans.findIndex((p) => p.id === body.plan_id);
+  const plan = index >= 0 ? plans[index] : undefined;
   if (!plan) throw new ApiError(404, '計画が見つかりません。');
-  if (plan.driver_id !== identity) throw new ApiError(403, '他のドライバーの計画には記録できません。');
+  if (plan.driver_id !== identity) {
+    throw new ApiError(403, '他のドライバーの計画には記録できません。');
+  }
   if (plan.rest_record) throw new ApiError(409, 'この計画にはすでに実績が記録されています。');
-  if (!body.parked_confirmed) throw new ApiError(422, '駐車できたことを確認してから記録してください。');
+  if (!body.parked_confirmed) {
+    throw new ApiError(422, '駐車できたことを確認してから記録してください。');
+  }
   if (!isValidClock(body.actual_start_time) || !isValidClock(body.actual_end_time)) {
     throw new ApiError(422, '時刻は HH:MM の形式で入力してください。');
   }
+
   const start = parseClock(body.actual_start_time);
   const end = parseClock(body.actual_end_time);
   if (end <= start) throw new ApiError(422, '終了時刻は開始時刻より後にしてください。');
 
-  for (const other of plans) {
-    if (other.driver_id !== identity || !other.rest_record || other.id === plan.id) continue;
-    const otherStart = parseClock(other.rest_record.actual_start_time);
-    const otherEnd = parseClock(other.rest_record.actual_end_time);
-    if (start < otherEnd && otherStart < end) {
-      throw new ApiError(409, '他の実績記録と時間が重なっています。');
-    }
+  const overlap = findOverlappingRest(identity, plan.id, start, end);
+  if (overlap) {
+    throw new ApiError(
+      409,
+      `既存の休憩記録（${overlap.actual_start_time}〜${overlap.actual_end_time}）と時間帯が重複しています。`,
+    );
   }
 
-  const record = {
+  const record: RestRecord = {
     id: nextRestId++,
     plan_id: plan.id,
     actual_start_time: body.actual_start_time,
@@ -206,15 +257,16 @@ export function localRecordRest(identity: DriverId, body: RecordRestRequest): Sa
     recorded_via: body.recorded_via ?? 'manual',
     created_at: new Date().toISOString(),
   };
-  plan.rest_record = record;
-  return plan;
+  const updated: SavedPlan = { ...plan, rest_record: record };
+  plans = plans.map((item, idx) => (idx === index ? updated : item));
+  return clonePlan(updated);
 }
 
 export function localHistory(identity: DriverId): HistoryResponse {
   const driver = OFFLINE_DRIVERS[identity];
   return {
     driver: { id: identity, name: driver.name, company_name: driver.companyName },
-    plans: plans.filter((p) => p.driver_id === identity),
+    plans: plans.filter((p) => p.driver_id === identity).map(clonePlan),
   };
 }
 
@@ -222,14 +274,15 @@ export function localFleet(): FleetOverview {
   const drivers: FleetDriver[] = (Object.keys(OFFLINE_DRIVERS) as DriverId[]).map((id) => {
     const driverPlans = plans.filter((p) => p.driver_id === id);
     const latest = driverPlans[0] ?? null;
-    const latestRecord = driverPlans
-      .map((p) => p.rest_record)
-      .filter((r): r is NonNullable<typeof r> => r !== null)
-      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0] ?? null;
+    const latestRecord =
+      driverPlans
+        .map((p) => p.rest_record)
+        .filter((r): r is NonNullable<typeof r> => r !== null)
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0] ?? null;
     return {
       id,
       name: OFFLINE_DRIVERS[id].name,
-      vehicle: OFFLINE_VEHICLES[id],
+      vehicle: localVehicle(id),
       plan_count: driverPlans.length,
       rest_count: driverPlans.filter((p) => p.rest_record).length,
       latest_plan: latest
