@@ -32,7 +32,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/lib/planner.test.ts src/lib/simulation.test.ts src/lib/offline.test.ts",
     "export:web": "expo export --platform web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "deploy:pages": "wrangler pages deploy dist --project-name restpilot-v2 --branch main"
   },
   "private": true
 }

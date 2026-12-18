@@ -1,0 +1,4 @@
+# Cloudflare Pages configuration for RestPilot v2 static Web demo
+# Deploy: npm run export:web && npm run deploy:pages
+name = "restpilot-v2"
+pages_build_output_dir = "dist"
