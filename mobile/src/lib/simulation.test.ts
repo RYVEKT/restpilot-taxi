@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  DEFAULT_SIM_CONDITIONS,
   SIM_EVENTS,
   SIM_PHASES,
   SIM_TOTAL_MINUTES,
@@ -9,6 +10,7 @@ import {
   co2At,
   co2StatusAt,
   getSimulationSnapshot,
+  optimizeSimulationRoute,
   phaseAt,
   phaseIndexAt,
   routeFractionAt,
@@ -114,4 +116,158 @@ test('route geometry returns interpolated points and partial path', () => {
   assert.equal(startPath.length, 1);
   const endPath = routePointsUpTo(1);
   assert.equal(endPath[endPath.length - 1].x, 706);
+});
+
+test('default conditions optimize to A and keep the base timeline', () => {
+  const result = optimizeSimulationRoute(DEFAULT_SIM_CONDITIONS);
+  assert.equal(result.thresholdMinutes, 60);
+  assert.equal(result.recommendation.outcome, 'ok');
+  assert.equal(result.recommendation.selected_stop, 'A');
+  assert.ok(result.timeline);
+  assert.equal(result.timeline.restStop, 'A');
+  assert.equal(result.timeline.restStartClock, '07:20');
+  assert.equal(result.timeline.restEndClock, '08:20');
+  assert.equal(result.timeline.arrivalClock, '10:20');
+  assert.equal(result.timeline.totalMinutes, 200);
+  assert.equal(result.timeline.events.length, 12);
+});
+
+test('available B moves the rest stop and pauses route progress at B', () => {
+  const result = optimizeSimulationRoute({
+    trafficDelayMinutes: 0,
+    restTargetMinutes: 60,
+    parking: { A: 'available', B: 'available', C: 'full' },
+  });
+  assert.equal(result.thresholdMinutes, 60);
+  assert.equal(result.recommendation.outcome, 'ok');
+  assert.equal(result.recommendation.selected_stop, 'B');
+  assert.ok(result.timeline);
+  const timeline = result.timeline;
+  assert.equal(timeline.restStop, 'B');
+  assert.equal(timeline.restStartMinute, 50);
+  assert.equal(timeline.restEndMinute, 110);
+  assert.equal(timeline.restStartClock, '07:50');
+  assert.equal(timeline.restEndClock, '08:50');
+  assert.equal(timeline.arrivalClock, '10:20');
+  assert.equal(timeline.phases[0].caption, '東京 → B地点');
+  assert.equal(timeline.phases[1].label, 'B地点で休憩');
+  assert.equal(timeline.phases[2].caption, 'C地点を通過');
+  assert.equal(timeline.phases[2].startMinute, 110);
+
+  const resting = getSimulationSnapshot(simProgressFromMinute(65, timeline), timeline);
+  assert.equal(resting.clock, '08:05');
+  assert.equal(resting.phase, 'resting');
+  assert.ok(Math.abs(resting.routeFraction - 50 / 140) < 1e-9);
+  assert.equal(resting.locationLabel, 'B地点（休憩中）');
+  assert.equal(resting.parkingBrake, true);
+
+  const arrived = getSimulationSnapshot(1, timeline);
+  assert.equal(arrived.clock, '10:20');
+  assert.equal(arrived.phase, 'arrived');
+  assert.equal(arrived.routeFraction, 1);
+});
+
+test('traffic delay tightens the threshold and changes the optimum from B to A', () => {
+  const result = optimizeSimulationRoute({
+    trafficDelayMinutes: 11,
+    restTargetMinutes: 60,
+    parking: { A: 'available', B: 'available', C: 'available' },
+  });
+  assert.equal(result.thresholdMinutes, 49);
+  assert.equal(result.recommendation.outcome, 'ok');
+  assert.equal(result.recommendation.selected_stop, 'A');
+  assert.equal(
+    result.recommendation.alternatives.find((alt) => alt.stop_id === 'B')?.status,
+    'infeasible',
+  );
+  assert.ok(result.timeline);
+  assert.equal(result.timeline.restStop, 'A');
+  assert.equal(result.timeline.restStartClock, '07:20');
+  assert.equal(result.timeline.restEndClock, '08:20');
+  assert.equal(result.timeline.arrivalClock, '10:31');
+  assert.equal(result.timeline.totalMinutes, 211);
+
+  const arrived = getSimulationSnapshot(1, result.timeline);
+  assert.equal(arrived.clock, '10:31');
+  assert.equal(arrived.phase, 'arrived');
+  assert.equal(arrived.cargoTempStatus, 'optimal');
+  assert.equal(arrived.co2Status, 'fresh');
+});
+
+test('no feasible parking or too little time returns replan without a timeline', () => {
+  const noParking = optimizeSimulationRoute({
+    trafficDelayMinutes: 0,
+    restTargetMinutes: 60,
+    parking: { A: 'uncertain', B: 'full', C: 'full' },
+  });
+  assert.equal(noParking.recommendation.outcome, 'replan');
+  assert.equal(noParking.timeline, null);
+
+  const tooLate = optimizeSimulationRoute({
+    trafficDelayMinutes: 20,
+    restTargetMinutes: 60,
+    parking: { A: 'full', B: 'available', C: 'available' },
+  });
+  assert.equal(tooLate.thresholdMinutes, 40);
+  assert.equal(tooLate.recommendation.outcome, 'replan');
+  assert.equal(tooLate.timeline, null);
+});
+
+test('90 minute target makes C selectable when its parking is available', () => {
+  const result = optimizeSimulationRoute({
+    trafficDelayMinutes: 0,
+    restTargetMinutes: 90,
+    parking: { A: 'available', B: 'available', C: 'available' },
+  });
+  assert.equal(result.thresholdMinutes, 90);
+  assert.equal(result.recommendation.outcome, 'ok');
+  assert.equal(result.recommendation.selected_stop, 'C');
+  assert.equal(result.recommendation.rest_minutes, 90);
+  assert.ok(result.timeline);
+  const timeline = result.timeline;
+  assert.equal(timeline.restStop, 'C');
+  assert.equal(timeline.restStartMinute, 85);
+  assert.equal(timeline.restEndMinute, 175);
+  assert.equal(timeline.restStartClock, '08:25');
+  assert.equal(timeline.restEndClock, '09:55');
+  assert.equal(timeline.arrivalClock, '10:50');
+  assert.equal(timeline.totalMinutes, 230);
+  assert.equal(timeline.events.length, 10);
+  assert.equal(timeline.phases[2].caption, '静岡へ向けて走行');
+
+  const resting = getSimulationSnapshot(simProgressFromMinute(95, timeline), timeline);
+  assert.equal(resting.clock, '08:35');
+  assert.equal(resting.phase, 'resting');
+  assert.ok(Math.abs(resting.routeFraction - 85 / 140) < 1e-9);
+  assert.equal(resting.locationLabel, 'C地点（休憩中）');
+  assert.equal(resting.parkingBrake, true);
+
+  const arrived = getSimulationSnapshot(1, timeline);
+  assert.equal(arrived.clock, '10:50');
+  assert.equal(arrived.phase, 'arrived');
+  assert.equal(arrived.routeFraction, 1);
+});
+
+test('90 minute target with delay 11 excludes C and selects B with arrival shift', () => {
+  const result = optimizeSimulationRoute({
+    trafficDelayMinutes: 11,
+    restTargetMinutes: 90,
+    parking: { A: 'available', B: 'available', C: 'available' },
+  });
+  assert.equal(result.thresholdMinutes, 79);
+  assert.equal(result.recommendation.outcome, 'ok');
+  assert.equal(result.recommendation.selected_stop, 'B');
+  assert.equal(
+    result.recommendation.alternatives.find((alt) => alt.stop_id === 'C')?.status,
+    'infeasible',
+  );
+  assert.ok(result.timeline);
+  assert.equal(result.timeline.restStop, 'B');
+  assert.equal(result.timeline.restStartClock, '07:50');
+  assert.equal(result.timeline.restEndClock, '09:20');
+  assert.equal(result.timeline.arrivalClock, '11:01');
+  assert.equal(result.timeline.totalMinutes, 241);
+  const passC = result.timeline.events.find((event) => event.title.includes('C地点を通過'));
+  assert.equal(passC?.atMinute, 179);
+  assert.equal(passC?.title, '09:59 C地点を通過');
 });

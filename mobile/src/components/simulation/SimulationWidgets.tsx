@@ -3,12 +3,10 @@ import { Icon } from '@/components/Icons';
 import { Badge, Card, Divider, Eyebrow, InsetGroup, InsetRow } from '@/components/ui';
 import { formatClock } from '@/lib/planner';
 import {
-  SIM_EVENTS,
-  SIM_REST_END_MINUTE,
-  SIM_REST_START_MINUTE,
   SIM_START_MINUTE,
   SIM_TEMP_TARGET,
   type SimulationSnapshot,
+  type SimulationTimeline,
   type SimulationTone,
 } from '@/lib/simulation';
 import { colors, fontSize, monoFont, radius, tabularNums } from '@/lib/theme';
@@ -33,7 +31,7 @@ export function phaseLabel(snapshot: SimulationSnapshot): string {
   return '走行中';
 }
 
-export function alertFor(snapshot: SimulationSnapshot): {
+export function alertFor(snapshot: SimulationSnapshot, timeline: SimulationTimeline): {
   tone: AlertTone;
   tag: string;
   title: string;
@@ -59,7 +57,7 @@ export function alertFor(snapshot: SimulationSnapshot): {
     return {
       tone: 'accent',
       tag: '休憩中',
-      title: 'A地点で休憩中です',
+      title: `${timeline.restStop}地点で休憩中です`,
       detail: snapshot.windowOpen
         ? '窓を開けて換気しています。CO2濃度は低下中です。'
         : 'PブレーキON・停車を検知しました。休憩実績を自動で記録します。',
@@ -306,9 +304,11 @@ export function SimVehicleCard({ snapshot }: { snapshot: SimulationSnapshot }) {
 
 export function EventLog({
   snapshot,
+  timeline,
   onJump,
 }: {
   snapshot: SimulationSnapshot;
+  timeline: SimulationTimeline;
   onJump: (minute: number) => void;
 }) {
   return (
@@ -321,7 +321,7 @@ export function EventLog({
         <Text style={styles.smallHint}>行を押すとその時点で一時停止</Text>
       </View>
       <View style={styles.eventList}>
-        {SIM_EVENTS.map((event, index) => {
+        {timeline.events.map((event, index) => {
           const active = index === snapshot.currentEventIndex;
           const past = index < snapshot.currentEventIndex;
           return (
@@ -367,9 +367,15 @@ export function EventLog({
   );
 }
 
-export function SummaryCard({ snapshot }: { snapshot: SimulationSnapshot }) {
-  const restDetected = snapshot.simMinute >= SIM_REST_START_MINUTE;
-  const restComplete = snapshot.simMinute >= SIM_REST_END_MINUTE;
+export function SummaryCard({
+  snapshot,
+  timeline,
+}: {
+  snapshot: SimulationSnapshot;
+  timeline: SimulationTimeline;
+}) {
+  const restDetected = snapshot.simMinute >= timeline.restStartMinute;
+  const restComplete = snapshot.simMinute >= timeline.restEndMinute;
   return (
     <Card style={styles.summaryCard}>
       <View style={styles.cardHeadRow}>
@@ -386,22 +392,39 @@ export function SummaryCard({ snapshot }: { snapshot: SimulationSnapshot }) {
 
       <Text style={styles.summarySection}>計画</Text>
       <InsetGroup>
-        <InsetRow label="出発" value="07:00 東京（デモ出発地）" />
-        <InsetRow label="休憩地点" value="A地点（デモ）・60分" />
-        <InsetRow label="休憩時間" value="07:20 〜 08:20" />
-        <InsetRow label="到着予定" value="10:20 静岡（デモ目的地）" last />
+        <InsetRow label="出発" value={`${timeline.departureClock} 東京（デモ出発地）`} />
+        <InsetRow
+          label="休憩地点"
+          value={`${timeline.restStop}地点（デモ）・${timeline.restMinutes}分`}
+        />
+        <InsetRow label="休憩時間" value={`${timeline.restStartClock} 〜 ${timeline.restEndClock}`} />
+        <InsetRow
+          label="渋滞遅れ"
+          value={
+            timeline.trafficDelayMinutes > 0
+              ? `+${timeline.trafficDelayMinutes}分（合成条件）`
+              : 'なし（合成条件）'
+          }
+        />
+        <InsetRow label="到着予定" value={`${timeline.arrivalClock} 静岡（デモ目的地）`} last />
       </InsetGroup>
 
       <Text style={[styles.summarySection, { marginTop: 18 }]}>車両センサー（モック）</Text>
       <InsetGroup>
         <InsetRow
           label="停車検知"
-          value={restDetected ? 'A地点・PブレーキON' : '未検知'}
+          value={restDetected ? `${timeline.restStop}地点・PブレーキON` : '未検知'}
           tone={restDetected ? 'accent' : 'muted'}
         />
         <InsetRow
           label="休憩検知"
-          value={restComplete ? '07:20〜08:20（60分）' : restDetected ? '検知中…' : '未検知'}
+          value={
+            restComplete
+              ? `${timeline.restStartClock}〜${timeline.restEndClock}（${timeline.restMinutes}分）`
+              : restDetected
+                ? '検知中…'
+                : '未検知'
+          }
           tone={restComplete ? 'accent' : 'muted'}
         />
         <InsetRow

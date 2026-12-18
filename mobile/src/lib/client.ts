@@ -39,7 +39,16 @@ function resolveApiUrl(): string {
 
 export const API_URL = resolveApiUrl();
 
-let currentMode: ApiMode = 'unknown';
+// Static Cloudflare Pages demo: an https-hosted build with no configured API URL
+// runs fully in local/offline mode and never attempts to reach 127.0.0.1 from visitors' browsers.
+function isHttpsHost(): boolean {
+  const loc = (globalThis as { location?: { protocol?: string } }).location;
+  return loc?.protocol === 'https:';
+}
+
+export const OFFLINE_ONLY = !process.env.EXPO_PUBLIC_API_URL && isHttpsHost();
+
+let currentMode: ApiMode = OFFLINE_ONLY ? 'offline' : 'unknown';
 const listeners = new Set<() => void>();
 
 export function getApiMode(): ApiMode {
@@ -83,6 +92,9 @@ async function rawRequest<T>(
   path: string,
   options: { identity?: string; body?: unknown; timeoutMs?: number } = {},
 ): Promise<T> {
+  if (OFFLINE_ONLY) {
+    throw new TypeError('Static demo runs without an API backend');
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 4000);
   let response: Response;

@@ -61,28 +61,6 @@ function RoleCard({
   );
 }
 
-function Feature({
-  icon,
-  label,
-  detail,
-}: {
-  icon: IconName;
-  label: string;
-  detail: string;
-}) {
-  return (
-    <View style={styles.feature}>
-      <View style={styles.featureIcon}>
-        <Icon name={icon} size={16} color={colors.accent} strokeWidth={2.2} />
-      </View>
-      <View style={styles.featureBody}>
-        <Text style={styles.featureLabel}>{label}</Text>
-        <Text style={styles.featureDetail}>{detail}</Text>
-      </View>
-    </View>
-  );
-}
-
 export default function HomeScreen() {
   const router = useRouter();
   const mode = useApiMode();
@@ -104,67 +82,39 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.heroBlock}>
-        <Eyebrow>休憩のタイミングを、根拠つきで</Eyebrow>
+        <Eyebrow>2つの画面を、デモで確認</Eyebrow>
         <Text style={styles.hero}>
-          休憩の計画を、{'\n'}シンプルに。
+          現場で使う画面を、{'\n'}そのまま確認する。
         </Text>
         <Text style={styles.lead}>
-          体調と運行条件から、理由つきで休憩のタイミングを提案します。
-          車両（車台）とセンサーを紐付けた実験版です。
+          ドライバーは端末で乗務開始から休憩記録まで。運行管理者は配車と車両の状況を画面で確認します。
+          表示しているデータはすべて合成データです。
         </Text>
       </View>
 
-      <View style={styles.group}>
-        <Text style={styles.groupLabel}>ドライバー向け</Text>
-        <View style={styles.roles}>
-          <RoleCard
-            index="01"
-            icon="user"
-            testID="role-demo-01"
-            title="ドライバー 01"
-            caption="計画の作成から、車両データを使った実績記録まで"
-            onPress={() => router.push({ pathname: '/driver', params: { id: 'demo-01' } })}
-          />
-          <RoleCard
-            index="02"
-            icon="truck"
-            testID="role-demo-02"
-            title="ドライバー 02"
-            caption="記録済みのサンプルと、冷凍車の車両データを確認"
-            onPress={() => router.push({ pathname: '/driver', params: { id: 'demo-02' } })}
-          />
-        </View>
+      <View style={styles.roles}>
+        <RoleCard
+          index="01"
+          icon="user"
+          testID="role-driver"
+          title="ドライバーが見る画面"
+          caption="乗務開始から、休憩計画の自動作成・実績記録まで（端末モック）"
+          onPress={() => router.push('/driver')}
+        />
+        <RoleCard
+          index="02"
+          icon="dashboard"
+          tone="info"
+          testID="role-dispatcher"
+          title="運行管理者が見る画面"
+          caption="配車・運行状況と車両センサーを確認（PC ブラウザ向け）"
+          onPress={() => router.push('/fleet')}
+        />
       </View>
 
-      <View style={styles.group}>
-        <Text style={styles.groupLabel}>運行管理・ライブデモ</Text>
-        <View style={styles.roles}>
-          <RoleCard
-            index="03"
-            icon="dashboard"
-            tone="info"
-            testID="role-dispatcher"
-            title="配車担当者"
-            caption="PCブラウザ向けの配車ダッシュボードを開く"
-            onPress={() => router.push('/fleet')}
-          />
-          <RoleCard
-            index="04"
-            icon="navigation"
-            tone="info"
-            testID="role-simulation"
-            title="運行シミュレーション"
-            caption="地図・走行アニメ・温度/CO2連動"
-            onPress={() => router.push('/simulation')}
-          />
-        </View>
-      </View>
-
-      <Card tone="muted" style={styles.featureCard}>
-        <Feature icon="shield-check" label="端末内完結" detail="睡眠は端末内のみで処理" />
-        <Feature icon="radio" label="車台連携" detail="車両センサーと紐付け" />
-        <Feature icon="route" label="根拠つき" detail="納得できる理由を表示" />
-      </Card>
+      <Text style={styles.simNote}>
+        合成地図・温度/CO2 のライブ運行デモは、運行管理者画面の「ライブ運行デモ」から開けます。
+      </Text>
 
       <Card tone="low" style={styles.statusCard}>
         <View style={styles.statusHeader}>
@@ -235,6 +185,13 @@ const styles = StyleSheet.create({
     paddingLeft: 4,
   },
   roles: { gap: 10 },
+  simNote: {
+    fontSize: fontSize.small,
+    color: colors.sub,
+    lineHeight: 20,
+    marginTop: space.md,
+    paddingHorizontal: 2,
+  },
   roleCard: {
     minHeight: touchTarget.min + 28,
     flexDirection: 'row',

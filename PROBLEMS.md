@@ -37,6 +37,8 @@
 | P-16 | `POST /api/plans` にべき等性がなく、再送で計画が重複する | 低 | OPEN |
 | P-17 | 料金・規約・法規・外部 API の前提が一次情報で未確認 | 中 | 要確認 |
 | P-18 | 運行シミュレーションの地図・温度・CO2 は合成値で、実データや基準に基づかない | 中 | BY DESIGN（実験版） |
+| P-19 | 静的デモ公開（Cloudflare Pages 等）は端末内メモリのみで共有されず、公開範囲の制限も別途必要 | 中 | BY DESIGN（デモ用途） |
+| P-20 | ドライバー端末デモの配車情報・ヘルスデバイス・法定休憩 60 分はクライアント内モック／固定値 | 中 | BY DESIGN（デモ用途） |
 
 ---
 
@@ -97,8 +99,8 @@
 ### P-07 `recorded_via = vehicle_sensor` をサーバーが検証しない
 
 - **優先度 / 状態**: 中 / OPEN
-- **場所**: `backend/app/schemas.py:71`、`backend/app/main.py:265-312`（`recorded_via=payload.recorded_via` をそのまま保存）、`mobile/src/lib/offline.ts:177-211`（`body.recorded_via ?? 'manual'`）、`mobile/src/app/driver.tsx:244-254`
-- **内容**: 実績記録 API はクライアントが送った `recorded_via` をそのまま保存し、車両テレメトリの `rest_detected` と照合しない。オフライン側も TypeScript の型でしか値を制約しておらず、実行時バリデーションはない。画面の「この記録を反映する」は、計画の `selected_stop` と `rest_detected.stop_id` の一致だけを端末側で確認している。
+- **場所**: `backend/app/schemas.py:71`、`backend/app/main.py:265-312`（`recorded_via=payload.recorded_via` をそのまま保存）、`mobile/src/lib/offline.ts:177-211`（`body.recorded_via ?? 'manual'`）、`mobile/src/components/DriverApp.tsx`（センサー検知の表示・記録、`driverDemo.ts` の地点一致判定）
+- **内容**: 実績記録 API はクライアントが送った `recorded_via` をそのまま保存し、車両テレメトリの `rest_detected` と照合しない。オフライン側も TypeScript の型でしか値を制約しておらず、実行時バリデーションはない。画面の「センサー検知で記録する」は、計画の `selected_stop` と `rest_detected.stop_id` の一致だけを端末側で確認している。
 - **影響**: 手入力の記録でも `vehicle_sensor` と申告でき、監査上「センサー由来」と誤認される可能性がある。
 - **対応方針**: サーバー側で車両テレメトリ（地点・時刻帯・P ブレーキ等）と照合して `recorded_via` を決める、またはクライアント申告であることをデータモデル／UI 上で明示する。オフライン側にも `manual` / `vehicle_sensor` の実行時検証を追加する。
 
@@ -134,8 +136,8 @@
 ### P-11 オフライン・UI・E2E の自動テストがない
 
 - **優先度 / 状態**: 中 / OPEN
-- **場所**: `backend/tests/test_api.py`（66 件）、`backend/tests/test_planner.py`（12 件）、`backend/tests/test_traffic.py`（24 件）、`mobile/src/lib/planner.test.ts`（7 件）、`mobile/src/lib/simulation.test.ts`（6 件）
-- **内容**: 自動テストはバックエンドとモバイルの計算ロジック（`planner`・`simulation`）に限られる。`mobile/src/lib/offline.ts`、画面コンポーネント、画面遷移、E2E、実機 Android、実際の TomTom API は自動テストされていない。`simulation.test.ts` は `/simulation` の計算ロジック 6 件を検証するが、画面描画・アニメーション・操作の自動テストはない。Playwright による画面確認はリポジトリ外の一時スクリプトで手動実施した（`C:\Users\kojim\AppData\Local\Temp\opencode\shoot-restpilot.cjs`・`shoot-simulation.cjs`、2026-12-18 時点）。
+- **場所**: `backend/tests/test_api.py`（66 件）、`backend/tests/test_planner.py`（12 件）、`backend/tests/test_traffic.py`（24 件）、`mobile/src/lib/planner.test.ts`（7 件）、`mobile/src/lib/simulation.test.ts`（12 件）、`mobile/src/lib/offline.test.ts`（3 件）、`mobile/src/lib/driverDemo.test.ts`（5 件）
+- **内容**: 自動テストはバックエンドとモバイルの計算ロジック・オフラインストア（`planner`・`simulation`・`offline`・`driverDemo`、計 27 件）に限られる。`offline.test.ts` はオフラインストアの計画保存・実績記録・配車概要の基本 3 件のみ検証し、`mobile/src/lib/client.ts`（`OFFLINE_ONLY` を含む）、画面コンポーネント、画面遷移、E2E、実機 Android、実際の TomTom API は自動テストされていない。`simulation.test.ts` は `/simulation` の計算ロジック 12 件、`driverDemo.test.ts` は端末デモのモック配車・自動選択 5 件を検証するが、画面描画・アニメーション・操作の自動テストはない。Playwright による画面確認はリポジトリ外の一時スクリプトで手動実施した（`C:\Users\kojim\AppData\Local\Temp\opencode\shoot-restpilot.cjs`・`shoot-simulation.cjs`・`verify-optimizer.cjs`・`verify-static-https.cjs`・`verify-driver-demo.cjs`、2026-12-18 時点）。
 - **影響**: UI 変更やオフラインロジックの退行を CI で検出できない。P-01〜P-03 の差異もテストで固定されていない。
 - **対応方針**: オフライン実装の単体テスト、React Native Testing Library 等による画面テスト、Playwright 等の E2E テストをリポジトリ内に追加する。TomTom はモック transport を使うテスト（既存）に加え、必要ならステージングで実 API のスモークテストを行う。
 
@@ -174,7 +176,7 @@
 ### P-16 `POST /api/plans` にべき等性がなく、再送で計画が重複する
 
 - **優先度 / 状態**: 低 / OPEN
-- **場所**: `backend/app/main.py:230-262`、`mobile/src/app/driver.tsx:191-210`
+- **場所**: `backend/app/main.py:230-262`、`mobile/src/components/DriverApp.tsx`（計画保存）、`mobile/src/lib/offline.ts`（`localSavePlan`）
 - **内容**: 同じ内容で `POST /api/plans` を呼ぶたびに新しい `Plan` が作成される（べき等キーなし）。画面側は保存中にボタンを無効化しているが、ネットワーク再送・タイムアウト後の再操作・API の直接呼び出しでは重複し得る。
 - **影響**: 履歴・配車ダッシュボードに同じ計画が複数並ぶ。実績記録は `plan_id` ごとに別の計画なので、重複計画のそれぞれに実績が付き得る。
 - **対応方針**: リクエストに `Idempotency-Key` 等を追加してサーバーで一意性を保持する、または「同じドライバー・同じ入力・短時間」の重複作成を検出する。少なくともデモでは利用手順・仕様に「再送すると複数計画ができる」と明記する（`docs/SPEC.md` 10.6 に記載済み）。
@@ -190,10 +192,27 @@
 ### P-18 運行シミュレーションの地図・温度・CO2 は合成値で、実データや基準に基づかない
 
 - **優先度 / 状態**: 中 / BY DESIGN（実験版）
-- **場所**: `mobile/src/lib/simulation.ts`（`SIM_TEMP_TARGET = { min: 2, max: 6 }`、`SIM_CO2_WARN_PPM = 1000`、`SIM_ROUTE_POINTS`、`cargoTempAt` / `co2At` 等）、`mobile/src/components/SimulationMap.tsx`、`mobile/src/app/simulation.tsx`
-- **内容**: `/simulation` の走行ルート・停車位置・地図形状（800×460 の模式図）・走行速度・荷室温度（目標 2〜6°C、ピーク 7.2°C）・車内 CO2（1,000 ppm で警告、ピーク 1,100 ppm）・休憩検知・`recorded_via = vehicle_sensor` は、すべてクライアント内の固定式・合成値。実テレマティクス／冷凍機／環境センサーとは接続せず、バックエンドにも送信しない。温度目標や CO2 目安の数値はデモ用に置いた仮の値で、積載品目別の冷凍車温度管理基準、食品衛生・労働安全・車内換気などの法令・業界基準、実センサーの精度・応答特性に基づいて設定したものではない。
+- **場所**: `mobile/src/lib/simulation.ts`（`SIM_TEMP_TARGET = { min: 2, max: 6 }`、`SIM_CO2_WARN_PPM = 1000`、`SIM_ROUTE_POINTS`、`cargoTempAt` / `co2At` 等、`optimizeSimulationRoute` の渋滞遅れ・目標休憩時間・駐車場空き状況は手動切替の合成条件）、`mobile/src/components/SimulationMap.tsx`、`mobile/src/app/simulation.tsx`
+- **内容**: `/simulation` の走行ルート・停車位置・地図形状（800×460 の模式図）・走行速度・荷室温度（目標 2〜6°C、ピーク 7.2°C）・車内 CO2（1,000 ppm で警告、ピーク 1,100 ppm）・休憩検知・`recorded_via = vehicle_sensor` は、すべてクライアント内の固定式・合成値。実テレマティクス／冷凍機／環境センサーとは接続せず、バックエンドにも送信しない。ルート最適化パネルの渋滞遅れ（0 / +11 / +20 分）・目標休憩時間（60 / 90 分）・A/B/C 地点の駐車場空き状況も画面で手動切替する合成条件で、リアルタイムの交通情報・SA/PA 満空情報は取得しない。計算は既存の決定論的ルール（`recommendPlan`、閾値以内かつ駐車場 `available` の候補のうち最も遅い地点を選択、なければ `replan`）を再利用しており、一般の数理最適化や時間依存経路探索ではない。温度目標や CO2 目安の数値はデモ用に置いた仮の値で、積載品目別の冷凍車温度管理基準、食品衛生・労働安全・車内換気などの法令・業界基準、実センサーの精度・応答特性に基づいて設定したものではない。
 - **影響**: 画面は実車のライブ状態に見えるが、実際の運行判断・温度管理・換気・安全判断には使えない。数値をそのまま製品要件・KPI・安全基準として引用すると誤解を招く。
-- **対応方針**: デモでは画面内の「合成データ」「地図は模式図です」「実際の道路形状・方位とは異なります」表記と免責文を維持する。実データ化する場合は、事前に (1) 車載機／冷凍機／環境センサーの取得経路と精度・更新周期、(2) 積載品目・顧客契約に応じた温度帯と許容逸脱時間、(3) CO2 閾値の根拠（測定位置・換気条件・基準値）、(4) 地図・経路データの利用許諾（OpenStreetMap 等）を一次情報で確認し、`docs/restpilot-v2-research.xlsx` と仕様を更新する。実データなしで数値だけを変更・外部説明しない。
+- **対応方針**: デモでは画面内の「合成データ」「地図は模式図です」「実際の道路形状・方位とは異なります」表記と免責文を維持する。実データ化する場合は、事前に (1) 車載機／冷凍機／環境センサーの取得経路と精度・更新周期、(2) 積載品目・顧客契約に応じた温度帯と許容逸脱時間、(3) CO2 閾値の根拠（測定位置・換気条件・基準値）、(4) 地図・経路データの利用許諾（OpenStreetMap 等）を一次情報で確認し、`docs/restpilot-v2-research.xlsx` と仕様を更新する。実データなしで数値だけを変更・外部説明しない。ルート最適化の条件を実データ化する場合は、交通情報プロバイダー（TomTom 等）の利用条件・無料枠（P-10, P-17）と SA/PA 満空情報の提供元・契約を先に確認する。
+
+### P-19 静的デモ公開は端末内メモリのみで共有されず、公開範囲の制限も別途必要
+
+- **優先度 / 状態**: 中 / BY DESIGN（デモ用途）
+- **場所**: `mobile/src/lib/client.ts`（`OFFLINE_ONLY`）、`mobile/src/lib/offline.ts`、`mobile/public/_redirects`、`docs/deploy-cloudflare-pages.md`
+- **内容**: Cloudflare Pages 等へ `mobile/dist/` を静的配信する構成では、バックエンド・DB を公開しない。`https` 配信かつ `EXPO_PUBLIC_API_URL` 未設定のビルドは `OFFLINE_ONLY` になり、API リクエスト（`GET /health` を含む）を送らない。そのためドライバー画面の計画・実績は各ブラウザのメモリ内だけに存在し、リロードで消え、別の人・別端末とは共有されない。配車ダッシュボード（`/fleet`）もオフライン用モックを表示する。`/simulation` の合成デモは全機能動作する。公開 URL は既定で誰でも閲覧可能（検索除けやアクセス制限は未設定）。
+- **影響**: 「仲間内で計画を共有・保存して見せ合う」用途には使えない。限定公開にしたい場合は Cloudflare Zero Trust Access 等の別設定が必要。`EXPO_PUBLIC_API_URL` を指定してバックエンドを接続する構成はデモ認証がなりすまし可能（P-05）なので、そのまま公開してはならない。
+- **対応方針**: 仲間内デモは静的配信＋オフライン固定のまま使う。共有・保存が必要になったら、認証・テナント分離・DB を整備した API を HTTPS で別ホストし、CORS と `EXPO_PUBLIC_API_URL` を正しく設定する。限定公開は Cloudflare Access 等を検討する。
+
+
+### P-20 ドライバー端末デモの配車情報・ヘルスデバイス・法定休憩 60 分はクライアント内モック／固定値
+
+- **優先度 / 状態**: 中 / BY DESIGN（デモ用途）
+- **場所**: `mobile/src/lib/driverDemo.ts`（`DEMO_ASSIGNMENT`・`DEMO_HEALTH_DEVICE`・`legalRestMinutes: 60`）、`mobile/src/components/DriverApp.tsx`、`mobile/src/app/driver.tsx`
+- **内容**: `/driver` の配車情報（運行番号 `RP-204`、東京営業所（デモ）→ 静岡営業所（デモ）、出発 `08:00`、納品期限 `12:00`、車両 `品川 100 あ 12-34` / 車台 `RP2-DEMO-0001`）と、乗務開始時のヘルスデバイス接続（`b.ring G2（モック）`、睡眠 6時間40分、23:10〜05:50）は、クライアント内の固定モックで、実際の配車システム API・Health Connect・実機センサーには接続していない。法定休憩 60 分も画面デモ用の固定値で、法令・会社規定の解釈に基づく計算ではない（画面に「デモ設定・要確認」と表示）。休憩地点の自動選択は `recommendPlan`（`planner.ts`）を合成条件に対して実行している。
+- **影響**: 実運用の配車システム連携・健康データ取得・法令準拠の判断には使えない。睡眠・体調を確認して体調が悪い場合に計画を止める旧画面のゲートは端末デモにはない（注意文のみ）。画面の注記とモック表記を消して実データ連携と誤認させてはならない。
+- **対応方針**: 実配車システム API（認証・運行割当）と Health Connect（端末内取得）の接続設計を行い、法定休憩時間は運行管理者・労務の確認したルールをマスター化する。それまではクライアント内モック・「要確認」注記を維持し、静的デモでは API リクエスト 0 を保つ。
 
 ---
 

@@ -1,4 +1,5 @@
-import { formatClock, FREE_FLOW_MINUTES } from './planner';
+import { FREE_FLOW_MINUTES, STOPS, formatClock, recommendPlan } from './planner';
+import type { ParkingMap, ParkingStatus, PlanRequest, Recommendation, StopId } from './types';
 
 export type SimulationPhase =
   | 'driving_to_rest'
@@ -22,6 +23,50 @@ export interface SimulationPhaseInfo {
   caption: string;
   startMinute: number;
   endMinute: number;
+}
+
+export interface SimulationPlanConfig {
+  restStop: StopId;
+  restMinutes: number;
+  trafficDelayMinutes: number;
+  parking: ParkingMap;
+}
+
+export interface SimulationConditions {
+  trafficDelayMinutes: number;
+  restTargetMinutes: number;
+  parking: ParkingMap;
+}
+
+export interface SimulationTimeline {
+  plan: SimulationPlanConfig;
+  restStop: StopId;
+  restStopName: string;
+  restStopMinutes: number;
+  restMinutes: number;
+  trafficDelayMinutes: number;
+  restStartMinute: number;
+  restEndMinute: number;
+  arrivalMinute: number;
+  totalMinutes: number;
+  tempWarmStartMinute: number;
+  tempPeakMinute: number;
+  tempCoolEndMinute: number;
+  reeferStrongStartMinute: number;
+  reeferStrongEndMinute: number;
+  phases: SimulationPhaseInfo[];
+  events: SimulationEvent[];
+  departureClock: string;
+  restStartClock: string;
+  restEndClock: string;
+  arrivalClock: string;
+}
+
+export interface SimulationOptimizationResult {
+  recommendation: Recommendation;
+  timeline: SimulationTimeline | null;
+  thresholdMinutes: number;
+  conditions: SimulationConditions;
 }
 
 export interface SimulationSnapshot {
@@ -48,96 +93,260 @@ export interface SimulationSnapshot {
 
 /** All values in this module are deterministic synthetic demo data. */
 export const SIM_START_MINUTE = 7 * 60;
-export const SIM_TOTAL_MINUTES = 200;
+export const SIM_REST_MINUTES = 60;
 export const SIM_DURATION_MS = 60_000;
-export const SIM_REST_STOP = 'A';
+export const SIM_REST_STOP: StopId = 'A';
 export const SIM_REST_START_MINUTE = 20;
 export const SIM_REST_END_MINUTE = 80;
 export const SIM_ARRIVAL_MINUTE = 200;
+export const SIM_TOTAL_MINUTES = 200;
 export const SIM_TEMP_TARGET = { min: 2, max: 6 };
 export const SIM_CO2_WARN_PPM = 1000;
 
-export const SIM_PHASES: SimulationPhaseInfo[] = [
-  { id: 'to-rest', label: '出発・走行', caption: '東京 → A地点', startMinute: 0, endMinute: 20 },
-  { id: 'rest', label: 'A地点で休憩', caption: '60分休憩・窓開け換気', startMinute: 20, endMinute: 80 },
-  { id: 'drive', label: '再出発・走行', caption: 'B・C地点を通過', startMinute: 80, endMinute: 165 },
-  { id: 'finish', label: '温度調整・到着', caption: '冷凍機を強運転 → 静岡', startMinute: 165, endMinute: 200 },
-];
+export const DEFAULT_SIM_CONDITIONS: SimulationConditions = {
+  trafficDelayMinutes: 0,
+  restTargetMinutes: SIM_REST_MINUTES,
+  parking: { A: 'available', B: 'uncertain', C: 'full' },
+};
 
-export const SIM_EVENTS: SimulationEvent[] = [
-  {
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function clamp01(value: number): number {
+  return clamp(value, 0, 1);
+}
+
+function normalizeDelay(value: number): number {
+  return Math.min(120, Math.max(0, Math.round(value)));
+}
+
+function normalizeRestTarget(value: number): number {
+  return Math.min(240, Math.max(15, Math.round(value)));
+}
+
+function parkingPassLabel(status: ParkingStatus): string {
+  if (status === 'uncertain') return '空きが不確実';
+  if (status === 'full') return '満車';
+  return '空きあり';
+}
+
+export function buildSimulationTimeline(plan: SimulationPlanConfig): SimulationTimeline {
+  const stop = STOPS.find((item) => item.id === plan.restStop) ?? STOPS[0];
+  const restMinutes = Math.max(0, Math.round(plan.restMinutes));
+  const trafficDelayMinutes = normalizeDelay(plan.trafficDelayMinutes);
+  const restStopMinutes = stop.minutes_from_start;
+  const restStartMinute = restStopMinutes;
+  const restEndMinute = restStartMinute + restMinutes;
+  const totalMinutes = FREE_FLOW_MINUTES + restMinutes + trafficDelayMinutes;
+  const arrivalMinute = totalMinutes;
+  const tempWarmStartMinute = totalMinutes - 40;
+  const tempPeakMinute = totalMinutes - 30;
+  const tempCoolEndMinute = totalMinutes - 10;
+  const reeferStrongStartMinute = totalMinutes - 35;
+  const reeferStrongEndMinute = totalMinutes - 12;
+
+  const departureClock = formatClock(SIM_START_MINUTE);
+  const restStartClock = formatClock(SIM_START_MINUTE + restStartMinute);
+  const restEndClock = formatClock(SIM_START_MINUTE + restEndMinute);
+  const arrivalClock = formatClock(SIM_START_MINUTE + arrivalMinute);
+
+  const remainingStops = STOPS.filter((item) => item.minutes_from_start > restStopMinutes);
+  const driveCaption =
+    remainingStops.length > 0
+      ? `${remainingStops.map((item) => item.id).join('・')}地点を通過`
+      : '静岡へ向けて走行';
+
+  const phases: SimulationPhaseInfo[] = [
+    {
+      id: 'to-rest',
+      label: '出発・走行',
+      caption: `東京 → ${stop.id}地点`,
+      startMinute: 0,
+      endMinute: restStartMinute,
+    },
+    {
+      id: 'rest',
+      label: `${stop.id}地点で休憩`,
+      caption: `${restMinutes}分休憩・窓開け換気`,
+      startMinute: restStartMinute,
+      endMinute: restEndMinute,
+    },
+    {
+      id: 'drive',
+      label: '再出発・走行',
+      caption: driveCaption,
+      startMinute: restEndMinute,
+      endMinute: reeferStrongStartMinute,
+    },
+    {
+      id: 'finish',
+      label: '温度調整・到着',
+      caption: '冷凍機を強運転 → 静岡',
+      startMinute: reeferStrongStartMinute,
+      endMinute: arrivalMinute,
+    },
+  ];
+
+  const events: SimulationEvent[] = [];
+  const restArrivalClock = restStartClock;
+  const windowOpenClock = formatClock(SIM_START_MINUTE + restStartMinute + 2);
+  const restEndEventClock = restEndClock;
+
+  events.push({
     atMinute: 0,
     tone: 'info',
-    title: '07:00 東京を出発',
-    detail: '体調チェック「問題ない」／計画: A地点で60分休憩・到着予定 10:20',
-  },
-  {
+    title: `${departureClock} 東京を出発`,
+    detail: `体調チェック「問題ない」／計画: ${stop.id}地点で${restMinutes}分休憩・到着予定 ${arrivalClock}`,
+  });
+  events.push({
     atMinute: 12,
     tone: 'ok',
     title: '荷室温度 4.3°C — 今の温度は最適です',
     detail: '目標 2〜6°C の範囲内。冷凍機は標準運転です。',
-  },
-  {
-    atMinute: 18,
+  });
+  events.push({
+    atMinute: restStartMinute - 2,
     tone: 'warn',
-    title: 'CO2 1,100 ppm — CO2濃度が高いです',
+    title: `CO2 1,100 ppm — CO2濃度が高いです`,
     detail: '窓を開けて換気しましょう。',
-  },
-  {
-    atMinute: 20,
+  });
+  events.push({
+    atMinute: restStartMinute,
     tone: 'info',
-    title: '07:20 A地点に到着',
+    title: `${restArrivalClock} ${stop.id}地点に到着`,
     detail: 'PブレーキON・駐車場「空きあり」を確認。休憩を開始します。',
-  },
-  {
-    atMinute: 22,
+  });
+  events.push({
+    atMinute: restStartMinute + 2,
     tone: 'info',
-    title: '07:22 窓を開けて換気',
+    title: `${windowOpenClock} 窓を開けて換気`,
     detail: '運転席の窓を開け、車内の空気を入れ替えています。',
-  },
-  {
-    atMinute: 32,
+  });
+  events.push({
+    atMinute: restStartMinute + 12,
     tone: 'ok',
     title: 'CO2 650 ppm — 換気完了',
     detail: '車内の空気は快適です。休憩を継続します。',
-  },
-  {
-    atMinute: 80,
+  });
+  events.push({
+    atMinute: restEndMinute,
     tone: 'info',
-    title: '08:20 休憩終了・A地点を出発',
-    detail: '休憩60分を記録。実績は車両センサー検知から自動反映されます。',
-  },
-  {
-    atMinute: 110,
-    tone: 'info',
-    title: '08:50 B地点を通過',
-    detail: '駐車場の状況: 空きが不確実（計画では利用しない判断）。',
-  },
-  {
-    atMinute: 145,
-    tone: 'info',
-    title: '09:25 C地点を通過',
-    detail: '目的地まで順調に走行中です。',
-  },
-  {
-    atMinute: 168,
+    title: `${restEndEventClock} 休憩終了・${stop.id}地点を出発`,
+    detail: `休憩${restMinutes}分を記録。実績は車両センサー検知から自動反映されます。`,
+  });
+
+  // Remaining candidate stops are passed after the rest. Delay is spread over the
+  // remaining drive so the later candidates arrive proportionally later.
+  const remainingFreeMinutes = Math.max(1, FREE_FLOW_MINUTES - restStopMinutes);
+  remainingStops.forEach((item) => {
+    const freeDelta = item.minutes_from_start - restStopMinutes;
+    const passMinute =
+      restEndMinute + freeDelta + Math.round((trafficDelayMinutes * freeDelta) / remainingFreeMinutes);
+    const passClock = formatClock(SIM_START_MINUTE + passMinute);
+    const isLastStop = item.id === STOPS[STOPS.length - 1].id;
+    const detail = isLastStop
+      ? '目的地まで順調に走行中です。'
+      : `駐車場の状況: ${parkingPassLabel(plan.parking[item.id])}（計画では利用しない判断）。`;
+    events.push({
+      atMinute: passMinute,
+      tone: 'info',
+      title: `${passClock} ${item.id}地点を通過`,
+      detail,
+    });
+  });
+
+  events.push({
+    atMinute: totalMinutes - 32,
     tone: 'warn',
     title: '荷室温度が目標を上回りました — 温度を下げましょう',
     detail: '目標 2〜6°C を上回りました。冷凍機を強運転に切り替えます。',
-  },
-  {
-    atMinute: 180,
+  });
+  events.push({
+    atMinute: totalMinutes - 20,
     tone: 'ok',
     title: '荷室温度が目標範囲に戻りました — 今の温度は最適です',
     detail: '冷凍機の強運転で目標範囲に戻りました。',
-  },
-  {
-    atMinute: 200,
+  });
+  events.push({
+    atMinute: arrivalMinute,
     tone: 'ok',
-    title: '10:20 静岡に到着',
+    title: `${arrivalClock} 静岡に到着`,
     detail: '運行完了。休憩実績を車両センサー（モック）から記録しました。',
-  },
-];
+  });
+  events.sort((a, b) => a.atMinute - b.atMinute);
+
+  return {
+    plan: {
+      restStop: stop.id,
+      restMinutes,
+      trafficDelayMinutes,
+      parking: { ...plan.parking },
+    },
+    restStop: stop.id,
+    restStopName: stop.name,
+    restStopMinutes,
+    restMinutes,
+    trafficDelayMinutes,
+    restStartMinute,
+    restEndMinute,
+    arrivalMinute,
+    totalMinutes,
+    tempWarmStartMinute,
+    tempPeakMinute,
+    tempCoolEndMinute,
+    reeferStrongStartMinute,
+    reeferStrongEndMinute,
+    phases,
+    events,
+    departureClock,
+    restStartClock,
+    restEndClock,
+    arrivalClock,
+  };
+}
+
+export const DEFAULT_SIM_TIMELINE = buildSimulationTimeline({
+  restStop: SIM_REST_STOP,
+  restMinutes: SIM_REST_MINUTES,
+  trafficDelayMinutes: DEFAULT_SIM_CONDITIONS.trafficDelayMinutes,
+  parking: DEFAULT_SIM_CONDITIONS.parking,
+});
+
+export const SIM_PHASES = DEFAULT_SIM_TIMELINE.phases;
+export const SIM_EVENTS = DEFAULT_SIM_TIMELINE.events;
+
+export function optimizeSimulationRoute(conditions: SimulationConditions): SimulationOptimizationResult {
+  const trafficDelayMinutes = normalizeDelay(conditions.trafficDelayMinutes);
+  const restTargetMinutes = normalizeRestTarget(conditions.restTargetMinutes);
+  const parking: ParkingMap = { ...conditions.parking };
+  const request: PlanRequest = {
+    departure_time: formatClock(SIM_START_MINUTE),
+    rest_target_minutes: restTargetMinutes,
+    advance_minutes: 0,
+    traffic_delay_minutes: trafficDelayMinutes,
+    parking,
+    arrival_deadline: null,
+  };
+  const recommendation = recommendPlan(request);
+  const thresholdMinutes = restTargetMinutes - trafficDelayMinutes;
+  const timeline =
+    recommendation.outcome === 'ok' && recommendation.selected_stop
+      ? buildSimulationTimeline({
+          restStop: recommendation.selected_stop,
+          restMinutes: recommendation.rest_minutes,
+          trafficDelayMinutes,
+          parking,
+        })
+      : null;
+
+  return {
+    recommendation,
+    timeline,
+    thresholdMinutes,
+    conditions: { trafficDelayMinutes, restTargetMinutes, parking },
+  };
+}
 
 /** Route polyline points in a synthetic 800x460 map. Fractions are travel progress. */
 export const SIM_ROUTE_POINTS: { fraction: number; x: number; y: number }[] = [
@@ -156,99 +365,147 @@ export const SIM_ROUTE_POINTS: { fraction: number; x: number; y: number }[] = [
   { fraction: 1, x: 706, y: 300 },
 ];
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
+export function simProgressFromMinute(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): number {
+  return clamp01(minute / timeline.totalMinutes);
 }
 
-function clamp01(value: number): number {
-  return clamp(value, 0, 1);
+export function simMinuteFromProgress(
+  progress: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): number {
+  return clamp01(progress) * timeline.totalMinutes;
 }
 
-export function simProgressFromMinute(minute: number): number {
-  return clamp01(minute / SIM_TOTAL_MINUTES);
+export function travelMinuteAt(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): number {
+  const m = clamp(minute, 0, timeline.totalMinutes);
+  if (m <= timeline.restStartMinute) return m;
+  if (m <= timeline.restEndMinute) return timeline.restStopMinutes;
+  const remainingFree = Math.max(0, FREE_FLOW_MINUTES - timeline.restStopMinutes);
+  const remainingDriveMinutes = Math.max(1, timeline.totalMinutes - timeline.restEndMinute);
+  const afterRest = m - timeline.restEndMinute;
+  return timeline.restStopMinutes + (afterRest / remainingDriveMinutes) * remainingFree;
 }
 
-export function simMinuteFromProgress(progress: number): number {
-  return clamp01(progress) * SIM_TOTAL_MINUTES;
-}
-
-export function travelMinuteAt(minute: number): number {
-  const m = clamp(minute, 0, SIM_TOTAL_MINUTES);
-  if (m <= SIM_REST_START_MINUTE) return m;
-  if (m <= SIM_REST_END_MINUTE) return SIM_REST_START_MINUTE;
-  return m - (SIM_REST_END_MINUTE - SIM_REST_START_MINUTE);
-}
-
-export function phaseAt(minute: number): SimulationPhase {
-  const m = clamp(minute, 0, SIM_TOTAL_MINUTES);
-  if (m >= SIM_ARRIVAL_MINUTE) return 'arrived';
-  if (m < SIM_REST_START_MINUTE) return 'driving_to_rest';
-  if (m < SIM_REST_END_MINUTE) return 'resting';
+export function phaseAt(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): SimulationPhase {
+  const m = clamp(minute, 0, timeline.totalMinutes);
+  if (m >= timeline.arrivalMinute) return 'arrived';
+  if (m < timeline.restStartMinute) return 'driving_to_rest';
+  if (m < timeline.restEndMinute) return 'resting';
   return 'driving_to_destination';
 }
 
-export function phaseIndexAt(minute: number): number {
-  const m = clamp(minute, 0, SIM_TOTAL_MINUTES);
-  if (m < SIM_REST_START_MINUTE) return 0;
-  if (m < SIM_REST_END_MINUTE) return 1;
-  if (m < 165) return 2;
+export function phaseIndexAt(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): number {
+  const m = clamp(minute, 0, timeline.totalMinutes);
+  if (m < timeline.restStartMinute) return 0;
+  if (m < timeline.restEndMinute) return 1;
+  if (m < timeline.reeferStrongStartMinute) return 2;
   return 3;
 }
 
-export function routeFractionAt(minute: number): number {
-  return clamp01(travelMinuteAt(minute) / FREE_FLOW_MINUTES);
+export function routeFractionAt(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): number {
+  return clamp01(travelMinuteAt(minute, timeline) / FREE_FLOW_MINUTES);
 }
 
-export function cargoTempAt(minute: number): number {
-  const m = clamp(minute, 0, SIM_TOTAL_MINUTES);
-  if (m <= 160) return 4.2 + (m / 160) * 0.8;
-  if (m <= 170) return 5.0 + ((m - 160) / 10) * 2.2;
-  if (m <= 190) return 7.2 - ((m - 170) / 20) * 2.8;
+export function cargoTempAt(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): number {
+  const m = clamp(minute, 0, timeline.totalMinutes);
+  if (m <= timeline.tempWarmStartMinute) {
+    return 4.2 + (m / timeline.tempWarmStartMinute) * 0.8;
+  }
+  if (m <= timeline.tempPeakMinute) {
+    const span = Math.max(1, timeline.tempPeakMinute - timeline.tempWarmStartMinute);
+    return 5.0 + ((m - timeline.tempWarmStartMinute) / span) * 2.2;
+  }
+  if (m <= timeline.tempCoolEndMinute) {
+    const span = Math.max(1, timeline.tempCoolEndMinute - timeline.tempPeakMinute);
+    return 7.2 - ((m - timeline.tempPeakMinute) / span) * 2.8;
+  }
   return 4.4;
 }
 
-export function cargoTempStatusAt(minute: number): CargoTempStatus {
-  return cargoTempAt(minute) > SIM_TEMP_TARGET.max ? 'high' : 'optimal';
+export function cargoTempStatusAt(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): CargoTempStatus {
+  return cargoTempAt(minute, timeline) > SIM_TEMP_TARGET.max ? 'high' : 'optimal';
 }
 
-export function co2At(minute: number): number {
-  const m = clamp(minute, 0, SIM_TOTAL_MINUTES);
-  if (m <= 18) return 620 + (m / 18) * 480;
-  if (m <= 22) return 1100;
-  if (m <= 32) return 1100 - ((m - 22) / 10) * 450;
-  if (m <= 80) return 650;
-  return 650 + ((m - 80) / 120) * 250;
+export function co2At(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): number {
+  const m = clamp(minute, 0, timeline.totalMinutes);
+  const stopAt = timeline.restStartMinute;
+  if (m <= stopAt - 2) return 620 + (m / Math.max(1, stopAt - 2)) * 480;
+  if (m <= stopAt + 2) return 1100;
+  if (m <= stopAt + 12) return 1100 - ((m - (stopAt + 2)) / 10) * 450;
+  if (m <= timeline.restEndMinute) return 650;
+  const afterRestSpan = Math.max(1, timeline.totalMinutes - timeline.restEndMinute);
+  return 650 + ((m - timeline.restEndMinute) / afterRestSpan) * 250;
 }
 
-export function co2StatusAt(minute: number): Co2Status {
-  const m = clamp(minute, 0, SIM_TOTAL_MINUTES);
-  if (co2At(m) >= SIM_CO2_WARN_PPM) return 'high';
-  if (m >= 22 && m < 80) return 'ventilating';
+export function co2StatusAt(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): Co2Status {
+  const m = clamp(minute, 0, timeline.totalMinutes);
+  if (co2At(m, timeline) >= SIM_CO2_WARN_PPM) return 'high';
+  if (m >= timeline.restStartMinute + 2 && m < timeline.restEndMinute) return 'ventilating';
   return 'fresh';
 }
 
-export function windowOpenAt(minute: number): boolean {
-  const m = clamp(minute, 0, SIM_TOTAL_MINUTES);
-  return m >= 22 && m < 80;
+export function windowOpenAt(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): boolean {
+  const m = clamp(minute, 0, timeline.totalMinutes);
+  return m >= timeline.restStartMinute + 2 && m < timeline.restEndMinute;
 }
 
-export function locationLabelAt(minute: number): string {
-  const m = clamp(minute, 0, SIM_TOTAL_MINUTES);
-  if (m >= SIM_ARRIVAL_MINUTE) return '静岡（デモ目的地）';
-  if (m >= SIM_REST_END_MINUTE) {
-    const travel = m - (SIM_REST_END_MINUTE - SIM_REST_START_MINUTE);
-    if (travel < 50) return 'A地点 → B地点';
-    if (travel < 85) return 'B地点 → C地点';
-    return 'C地点 → 静岡';
+export function locationLabelAt(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): string {
+  const m = clamp(minute, 0, timeline.totalMinutes);
+  if (m >= timeline.arrivalMinute) return '静岡（デモ目的地）';
+  if (m >= timeline.restEndMinute) {
+    const travel = travelMinuteAt(m, timeline);
+    const remaining = STOPS.filter((stop) => stop.minutes_from_start > timeline.restStopMinutes);
+    const nextIndex = remaining.findIndex((stop) => travel < stop.minutes_from_start - 1e-9);
+    if (nextIndex === -1) return `${STOPS[STOPS.length - 1].id}地点 → 静岡`;
+    const nextStop = remaining[nextIndex];
+    const fromStop = nextIndex === 0 ? timeline.restStop : remaining[nextIndex - 1].id;
+    return `${fromStop}地点 → ${nextStop.id}地点`;
   }
-  if (m >= SIM_REST_START_MINUTE) return 'A地点（休憩中）';
+  if (m >= timeline.restStartMinute) return `${timeline.restStop}地点（休憩中）`;
   if (m <= 0) return '東京（デモ出発地）';
-  return '東京 → A地点';
+  return `東京 → ${timeline.restStop}地点`;
 }
 
-export function speedKmhAt(minute: number): number {
-  const m = clamp(minute, 0, SIM_TOTAL_MINUTES);
-  const parked = (m >= SIM_REST_START_MINUTE && m < SIM_REST_END_MINUTE) || m >= SIM_ARRIVAL_MINUTE;
+export function speedKmhAt(
+  minute: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): number {
+  const m = clamp(minute, 0, timeline.totalMinutes);
+  const parked =
+    (m >= timeline.restStartMinute && m < timeline.restEndMinute) || m >= timeline.arrivalMinute;
   if (parked) return 0;
   return Math.max(0, Math.round(52 + 6 * Math.sin(m / 11)));
 }
@@ -286,37 +543,46 @@ export function routePointsUpTo(fraction: number): { x: number; y: number }[] {
   return points;
 }
 
-export function getSimulationSnapshot(progress: number): SimulationSnapshot {
+export function getSimulationSnapshot(
+  progress: number,
+  timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
+): SimulationSnapshot {
   const p = clamp01(progress);
-  const simMinute = simMinuteFromProgress(p);
+  const simMinute = simMinuteFromProgress(p, timeline);
   const currentEventIndex = Math.max(
     0,
-    SIM_EVENTS.reduce((found, event, index) => (event.atMinute <= simMinute + 1e-9 ? index : found), 0),
+    timeline.events.reduce(
+      (found, event, index) => (event.atMinute <= simMinute + 1e-9 ? index : found),
+      0,
+    ),
   );
-  const phase = phaseAt(simMinute);
+  const phase = phaseAt(simMinute, timeline);
   const parkingBrake =
-    (simMinute >= SIM_REST_START_MINUTE && simMinute < SIM_REST_END_MINUTE) ||
-    simMinute >= SIM_ARRIVAL_MINUTE;
+    (simMinute >= timeline.restStartMinute && simMinute < timeline.restEndMinute) ||
+    simMinute >= timeline.arrivalMinute;
 
   return {
     progress: p,
     simMinute,
     clock: formatClock(SIM_START_MINUTE + simMinute),
     phase,
-    phaseIndex: phaseIndexAt(simMinute),
-    routeFraction: routeFractionAt(simMinute),
-    travelMinute: travelMinuteAt(simMinute),
-    locationLabel: locationLabelAt(simMinute),
-    speedKmh: speedKmhAt(simMinute),
+    phaseIndex: phaseIndexAt(simMinute, timeline),
+    routeFraction: routeFractionAt(simMinute, timeline),
+    travelMinute: travelMinuteAt(simMinute, timeline),
+    locationLabel: locationLabelAt(simMinute, timeline),
+    speedKmh: speedKmhAt(simMinute, timeline),
     ignitionOn: !parkingBrake,
     parkingBrake,
-    windowOpen: windowOpenAt(simMinute),
-    reeferLevel: simMinute >= 165 && simMinute < 188 ? '強' : '標準',
-    cargoTempC: cargoTempAt(simMinute),
-    cargoTempStatus: cargoTempStatusAt(simMinute),
-    co2Ppm: co2At(simMinute),
-    co2Status: co2StatusAt(simMinute),
+    windowOpen: windowOpenAt(simMinute, timeline),
+    reeferLevel:
+      simMinute >= timeline.reeferStrongStartMinute && simMinute < timeline.reeferStrongEndMinute
+        ? '強'
+        : '標準',
+    cargoTempC: cargoTempAt(simMinute, timeline),
+    cargoTempStatus: cargoTempStatusAt(simMinute, timeline),
+    co2Ppm: co2At(simMinute, timeline),
+    co2Status: co2StatusAt(simMinute, timeline),
     currentEventIndex,
-    currentEvent: SIM_EVENTS[currentEventIndex],
+    currentEvent: timeline.events[currentEventIndex],
   };
 }

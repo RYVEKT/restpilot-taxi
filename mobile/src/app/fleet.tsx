@@ -209,11 +209,16 @@ export default function FleetScreen() {
 
   const vehicleCount = fleet?.drivers.filter((driver) => driver.vehicle !== null).length ?? 0;
 
+  function goHome() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }
+
   return (
     <Screen width={maxWidth.fleet}>
       <TopNavBar
         backLabel="ホーム"
-        onBack={() => router.replace('/')}
+        onBack={goHome}
         right={
           <>
             <DemoBanner />
@@ -224,10 +229,10 @@ export default function FleetScreen() {
 
       <View style={styles.titleRow}>
         <View style={{ flex: 1, minWidth: 240 }}>
-          <Eyebrow>DISPATCHER</Eyebrow>
-          <Text style={styles.pageTitle}>配車ダッシュボード</Text>
+          <Eyebrow>DISPATCHER / OPERATIONS</Eyebrow>
+          <Text style={styles.pageTitle}>運行管理ダッシュボード</Text>
           <Text style={styles.pageSubtitle}>
-            {fleet ? fleet.company.name : 'デモ運輸'} ・ 運行と車両の状況
+            {fleet ? fleet.company.name : 'デモ運輸'} ・ 配車と車両の状況
           </Text>
         </View>
         <View style={styles.titleActions}>

@@ -12,13 +12,14 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
 1. このファイル（READMEAI.txt）… 全体像・不変条件・作業手順
 2. docs/SPEC.md … 実装に基づく仕様書（バックエンド／モバイル／API／データモデル）
 3. LAST_SESSION_LOG.md … 直前セッションの作業内容・検証結果・現状・未解決事項
-4. PROBLEMS.md … 既知の問題・制約・要確認事項（ID: P-01〜P-18）
+4. PROBLEMS.md … 既知の問題・制約・要確認事項（ID: P-01〜P-20）
 5. docs/how-to-use.md … 起動方法・画面の操作手順・API・トラブル対処
-6. mobile/AGENTS.md … Expo SDK 58 での変更ルール（mobile を触る前に必ず読む）
+6. docs/deploy-cloudflare-pages.md … 仲間内に見せる Cloudflare Pages 静的デモの公開手順
+7. mobile/AGENTS.md … Expo SDK 58 での変更ルール（mobile を触る前に必ず読む）
 
 参考（必要に応じて）:
 - docs/vehicle-linked-evolution.md … 車両（車台）・センサー連携の進化構想と段階案
-- docs/restpilot-v2-spec-proposal-poc.pdf … 仕様・事業提案・POC フロー（11 ページ、2026-12-18 更新）
+- docs/restpilot-v2-spec-proposal-poc.pdf … 仕様・事業提案・POC フロー（12 ページ、2026-12-18 更新）
 - docs/restpilot-v2-research.xlsx … 調査・料金試算・出典（Excel、仮説と要確認を含む）
 
 ----------------------------------------------------------------
@@ -32,17 +33,20 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
   - mobile/ … Expo SDK 58 + expo-router + React Native + TypeScript（Android 優先、Web も可）
   - docs/ … 仕様書・使い方・進化構想・PDF・Excel
 - 画面:
-  - / … ロール選択（ドライバー 01 / ドライバー 02 / 配車担当者 / 運行シミュレーション）
-  - /driver?id=demo-01 または demo-02 … ドライバー画面
-  - /fleet … 配車ダッシュボード（PC ブラウザ向け）
-  - /simulation … 運行シミュレーション（合成マップ・走行アニメ・荷室温度/CO2、API/DB 不使用）
-- 公開 Web デモ（Cloudflare Pages）: https://restpilot-v2-3x3.pages.dev/（プロジェクト名: restpilot-v2）
-  mobile/dist/ を静的配信（FastAPI バックエンドは非公開・ローカル専用を維持。
-  /driver と /fleet はオフラインモック動作、/simulation はバックエンド不要で動作）。
-- 現状: 実験版として動作。バックエンド 102 テスト・モバイル 13 テスト（planner 7 + simulation 6）合格、
-  Lint・型チェック合格、Web エクスポート成功、Playwright（リポジトリ外）で画面確認・コンソールエラー 0。
-  Git HEAD は 9d0433f（origin/main と同期、2026-12-18 時点。未コミット変更なし）。
-  Push はユーザーの承認前に行わないこと。
+  - / … 入口 2 つ（ドライバーが見る画面 / 運行管理者が見る画面）。ドライバー01/02 の選択カードと
+    運行シミュレーションのカードは置かない
+  - /driver … 1 台の端末モック（DeviceFrame / DriverApp、demo-01 固定）。乗務開始 → ヘルスデバイス接続（モック）
+    → 配車システム（モック）から本日の運行を自動取得 → 休憩地点の自動最適化 → 計画確定 → 記録・履歴。
+    条件の手動編集・手入力記録は折りたたみ内。法定休憩 60 分はデモ用固定値（要確認）
+  - /fleet … 運行管理ダッシュボード（PC ブラウザ向け）。ドライバー一覧に demo-01 / demo-02、
+    「ライブ運行デモ」ボタンから /simulation へ遷移。同一 SPA セッション内のオフライン操作は反映される
+  - /simulation … 運行シミュレーション（合成マップ・走行アニメ・荷室温度/CO2・ルート最適化、API/DB 不使用）
+- 現状: 実験版として動作。PR #1〜#5（UI 刷新・バックエンド/モバイルのモジュール分割・Cloudflare Pages 設定・PDF 軽量化）を rebase で統合済み。
+  バックエンド 102 テスト・モバイル 27 テスト（planner 7 + simulation 12 + offline 3 + driverDemo 5）合格、
+  Lint・型チェック合格、Web エクスポート成功、Playwright（リポジトリ外）で 58 PASS / 0 FAIL・API リクエスト 0・コンソールエラー 0。
+  静的デモは https://restpilot-v2.pages.dev に最新ビルドをデプロイ済み（2026-12-18）。
+  独自ドメイン `restpilot.ryumakojima.com` は DNS の CNAME 追加待ち（DNS 作業が難しい場合は当面 `restpilot-v2.pages.dev` を使用。
+  Cloudflare Pages はパス単位（`/restpilot` 等）の独自ドメイン割り当てには対応しない）。
 
 重要: このアプリは実験用であり、実際の運行判断・運転の可否の判断には使えない。
 表示・保存するデータはすべて合成データ。医療・法規・労務・投資の助言ではない。
@@ -58,6 +62,10 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
     - 車両センサー（位置・点火・P ブレーキ・停車時間・ODO・冷凍機・駐車場観測・休憩検知）は
       すべてモック／シード固定値。実際のテレマティクスやデジタコには接続していない。
     - 既存の UI 表記「モック」「合成データ」「デモ」を消さない。
+    - ドライバー端末デモ（/driver）の配車情報（運行番号 RP-204・営業所・車両・出発 08:00・納期 12:00）と
+      ヘルスデバイス接続（b.ring G2 モック、睡眠 6時間40分）は配車システム／実機の API ではなく
+      クライアント内の固定モック（mobile/src/lib/driverDemo.ts）。法定休憩 60 分はデモ用固定値で要確認。
+      実配車 API・Health Connect・実センサーには接続していない（PROBLEMS.md P-20）。
 (3) 休憩提案のルールを勝手に変えない
     - デモ区間: 東京 → 静岡、休憩なし 140 分。候補 A(20 分後) / B(50 分後) / C(85 分後)。
     - 閾値 threshold = rest_target_minutes − advance_minutes − traffic_delay_minutes。
@@ -92,6 +100,18 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
     - 地図は模式図（実道路形状・方位と異なる）。温度目標 2〜6°C・CO2 目安 1,000 ppm 等はデモ用の仮の値で、
       実際の冷凍車温度管理基準・車内 CO2 基準・実センサー仕様ではない（PROBLEMS.md P-18）。
     - 画面の「合成データ」「地図は模式図です」等の表記と免責文を消さない。
+    - ルート最適化は合成条件を手動切替して既存ルール `recommendPlan` を再利用する（実交通・SA 満空データなし）。
+(9) 静的デモ（Cloudflare Pages）
+    - `mobile/public/_redirects`（`/* /index.html 200`）を維持する。
+    - `https` 配信かつ `EXPO_PUBLIC_API_URL` 未設定のビルドは `OFFLINE_ONLY`。API リクエスト（`/health` を含む）を
+      送らず、端末内メモリのモックで動作する（共有・永続化なし、P-19）。
+    - バックエンド（FastAPI + SQLite）は公開しない。デモ認証（X-Demo-Identity）は公開不可（P-05）。
+    - `mobile/dist/`・`.env*` はコミットしない。Cloudflare Pages の設定・手順は docs/deploy-cloudflare-pages.md。
+(10) ホームは入口 2 つを維持する
+    - `/` は「ドライバーが見る画面」(/driver) と「運行管理者が見る画面」(/fleet) の 2 枚だけ。
+      ドライバー 01 / 02 の選択カードや /simulation のカードを戻さない。
+    - /simulation への導線は /fleet の「ライブ運行デモ」ボタンなど画面内アプリからの遷移を保つ。
+    - /driver は demo-01 固定の端末モック。demo-02 のサンプルは /fleet・API 用に残す。
 
 ----------------------------------------------------------------
 3. 触ってはいけないもの・作業範囲
@@ -148,7 +168,7 @@ Set-Location C:\Users\kojim\aiaii\unten\restpilot-v2\mobile
 npm.cmd install
 npm.cmd run lint           # expo lint（eslint / eslint-config-expo）
 npm.cmd run typecheck        # tsc --noEmit
-npm.cmd test                 # tsx --test src/lib/planner.test.ts src/lib/simulation.test.ts（13 件）
+npm.cmd test                 # tsx --test src/lib/planner.test.ts src/lib/simulation.test.ts src/lib/offline.test.ts src/lib/driverDemo.test.ts（27 件）
 npm.cmd start                # Expo Go / 開発サーバー
 npm.cmd run web              # Web 開発
 npm.cmd run export:web       # mobile/dist に静的出力
@@ -157,7 +177,7 @@ npm.cmd run export:web       # mobile/dist に静的出力
 1) backend を :8000 で起動
 2) ルートで: .\.venv\Scripts\python.exe -m http.server 5599 --bind 127.0.0.1 --directory mobile\dist
 3) ブラウザで http://127.0.0.1:5599/ を開く
-   ドライバー: /driver?id=demo-01 または demo-02、配車担当者: /fleet、シミュレーション: /simulation
+   ドライバー（端末モック）: /driver、運行管理者: /fleet、シミュレーション: /simulation（/fleet からも遷移可能）
    （既定 API URL は http://127.0.0.1:8000。変える場合は EXPO_PUBLIC_API_URL）
 4) Playwright 手動確認スクリプトが残っていれば利用可能:
    C:\Users\kojim\AppData\Local\Temp\opencode\shoot-restpilot.cjs（ドライバー/配車）
@@ -169,8 +189,8 @@ npm.cmd run export:web       # mobile/dist に静的出力
 - LibreOffice は無い。Excel COM（Excel.Application）が利用可能。
 - PDF 生成スクリプト: C:\Users\kojim\AppData\Local\Temp\opencode\make_restpilot_pdf.py
   実行: .\.venv\Scripts\python.exe -X utf8 make_restpilot_pdf.py
-  注意: 現行 PDF（v2.1・11 ページ）は 2026-12-18 時点の内容で、運行シミュレーションと
-  モバイル 13 テストを反映済み。画面・数値・テスト件数を変えた場合は同スクリプト内の
+  注意: 現行 PDF（v2.3・12 ページ）は 2026-12-18 時点の内容で、入口 2 つ・ドライバー端末デモ・
+  モバイル 27 テストを反映済み。画面・数値・テスト件数を変えた場合は同スクリプト内の
   該当箇所も更新して再生成すること。
 - Excel 生成: C:\Users\kojim\AppData\Local\Temp\opencode\make_research_xlsx.py（Excel COM で再計算）
 - 生成後は pypdf / pypdfium2 でページ数・描画・文字化けを確認する。
@@ -213,7 +233,10 @@ X-Demo-Identity ヘッダー:
 ----------------------------------------------------------------
 backend/
   app/
-    main.py             FastAPI ルート、認証モック（X-Demo-Identity）、シリアライザ、create_app
+    main.py             FastAPI アプリ組み立て・ルート定義、create_app
+    deps.py             デモ認証（X-Demo-Identity）依存・権限チェック
+    services.py         計画作成・実績記録・配車概要などのサービス層
+    serializers.py      API レスポンス整形（SavedPlan / Vehicle / Fleet など）
     planner.py          純粋関数の休憩提案（STOPS / threshold / replan / reasons / alternatives）
     traffic.py          TrafficProvider Protocol、MockTrafficProvider、TomTomTrafficProvider、fail closed
     models.py           Company / Driver / Vehicle（車台＋モックセンサー列）/ Plan / RestRecord
@@ -235,41 +258,55 @@ mobile/
                         lint/typecheck 実行、native ディレクトリを手編集しない、Expo Go は同梱モジュールのみ）
   app.json              userInterfaceStyle: "light"、scheme restpilot など
   package.json          scripts: start / web / typecheck / test / lint / export:web、react-native-svg、eslint
+  wrangler.toml         Cloudflare Pages 設定（プロジェクト名 restpilot-v2、出力 dist）
   eslint.config.js      eslint-config-expo/flat の設定（dist を無視）
   src/
     app/_layout.tsx     Stack レイアウト、StatusBar dark
-    app/index.tsx       ホーム（ロール選択 4 カード）、起動時 checkHealth()
-    app/driver.tsx      ドライバー画面（VehicleCard → 01 → 02 → 03 → 04 → 履歴）
-    app/fleet.tsx       配車ダッシュボード（PC 向け、幅 820px 以上で 2 カラム、「ライブ運行デモ」リンク）
-    app/simulation.tsx  運行シミュレーション画面（ヒーロー、地図、車両、温度/CO2、ログ、サマリー）
-    components/VehicleCard.tsx  車両（車台）・センサーカード
+    app/index.tsx       ホーム（入口 2 カード: role-driver → /driver、role-dispatcher → /fleet）、起動時 checkHealth()
+    app/driver.tsx      ドライバー画面の薄いラッパー（DeviceFrame + DriverApp、demo-01 固定）
+    app/fleet.tsx       運行管理ダッシュボード（PC 向け、幅 820px 以上で 2 カラム、「ライブ運行デモ」リンク）
+    app/simulation.tsx  運行シミュレーション画面（ヒーロー、地図、車両、温度/CO2、ログ、サマリー、ルート最適化パネル）
+    components/DriverApp.tsx  端末内インタラクティブ UI（乗務開始→ヘルス接続→配車取得→自動最適化→計画確定→記録・履歴）
+    components/DeviceFrame.tsx 端末ベゼル・モックステータスバー枠
+    components/VehicleCard.tsx  車両（車台）・センサーカード（旧画面の部品として残存）
     components/RouteStrip.tsx   ルート図（出発→A→B→C→到着、選択地点を強調）
-    components/SimulationMap.tsx 合成マップ（react-native-svg、800×460 viewBox、トラック移動）
-    components/ui.tsx   Screen, Card, Badge, ModeBadge, Btn, Chip, FieldLabel, Hint, Bullet, Divider, DemoBanner など
+    components/SimulationMap.tsx 合成マップ（react-native-svg、800×460 viewBox、トラック移動、最適化結果の地点表示）
+    components/ui.tsx  共通 UI の re-export（実体は下の ui/ 3 ファイル）
+    components/ui/Controls.tsx   ボタン・チップ・入力などの操作部品
+    components/ui/Feedback.tsx   Badge / ModeBadge / DemoBanner / Callout など feedback 部品
+    components/ui/Layout.tsx     Screen / Card / InsetGroup などのレイアウト部品
+    components/driver/*.tsx      PR #2 で分割されたドライバー画面部品（TripInputs / Condition / Recommendation / RestRecord / History。現行 driver.tsx は DriverApp を使用）
+    components/simulation/SimulationWidgets.tsx  シミュレーションのセンサーカード・イベントログ・サマリー
+    hooks/useDriverSession.ts    PR #2 のドライバー状態フック（現行 driver.tsx は DriverApp 内 state を使用）
     lib/planner.ts      オフライン用に写した提案ロジック（FREE_FLOW_MINUTES=140、STOPS、mockEta、defaultParking）
-    lib/simulation.ts   運行シミュレーションの決定論的計算（フェーズ、温度、CO2、ルート、12 イベント）
+    lib/simulation.ts   運行シミュレーションの決定論的計算（フェーズ、温度、CO2、ルート、12 イベント、ルート最適化 `optimizeSimulationRoute`）
+    lib/driverDemo.ts   ドライバー端末デモのモック配車（RP-204 等）・モック健康デバイス（b.ring G2）・条件ビルダー
     lib/offline.ts      オフライン用インメモリモック（OFFLINE_DRIVERS / OFFLINE_VEHICLES / plans / local* 関数）
-    lib/client.ts       API クライアント（rawRequest タイムアウト 4 秒、checkHealth 2.5 秒、tryNetwork、useApiMode）
+    lib/client.ts       API クライアント（rawRequest タイムアウト 4 秒、checkHealth 2.5 秒、tryNetwork、useApiMode、https 静的配信は OFFLINE_ONLY）
     lib/types.ts        DriverId, ParkingStatus, RecordedVia, PlanRequest, SavedPlan, VehicleInfo など
     lib/theme.ts        colors（bg #F8F7F2, ink #1B1B18, accent #2F6B50 等）, space, fontSize, maxWidth
     lib/format.ts       formatDuration, feedbackLabel, formatTimestamp
     lib/errors.ts       ApiError, errorMessage
     lib/planner.test.ts node:test による計算ロジック 7 テスト
-    lib/simulation.test.ts node:test によるシミュレーション計算 6 テスト
+    lib/simulation.test.ts node:test によるシミュレーション計算 12 テスト（最適化含む）
+    lib/offline.test.ts node:test によるオフラインストア 3 テスト
+    lib/driverDemo.test.ts node:test によるモック配車の自動選択 5 テスト
+  public/_redirects     Cloudflare Pages 用 SPA フォールバック（/* /index.html 200）
 
 docs/
   SPEC.md                         仕様書（このリポジトリの実装仕様。最初に読む）
   how-to-use.md                   起動・画面操作・API・モック範囲・トラブルの使い方
   vehicle-linked-evolution.md     車両・センサー連携の進化構想
+  deploy-cloudflare-pages.md      Cloudflare Pages 静的デモ公開手順（バックエンド非公開・オフライン固定）
   README.md                       ドキュメント索引
-  restpilot-v2-spec-proposal-poc.pdf   仕様・提案・POC フロー（v2.1・11 ページ、2026-12-18 時点。運行シミュレーション・モバイル 13 テストを反映）
+  restpilot-v2-spec-proposal-poc.pdf   仕様・提案・POC フロー（v2.3・12 ページ、2026-12-18 時点。入口 2 つ・端末モック・モバイル 27 テストを反映）
   restpilot-v2-research.xlsx      調査・試算・出典（6 シート、仮説・要確認含む）
 
 ルート:
   README.md              入口・起動方法・ルール概要・ドキュメントリンク
   READMEAI.txt           このファイル（AI 引き継ぎ用）
   LAST_SESSION_LOG.md    セッションログ（追記式、冒頭に現在の状態と未解決事項）
-  PROBLEMS.md            既知の問題・制約一覧（P-01〜P-18、状態・証拠・対応方針）
+  PROBLEMS.md            既知の問題・制約一覧（P-01〜P-19、状態・証拠・対応方針）
   .gitignore             .venv/, node_modules/, dist/, *.db, .env, __pycache__ 等を無視
 
 ----------------------------------------------------------------
@@ -305,14 +342,16 @@ docs/
 - P-08: 運行日・日付なし。日付跨ぎの休憩は 422。重複判定は同一ドライバーの HH:MM のみ。
 - P-09: オフラインはメモリのみ。永続化・同期なし。
 - P-10: TomTom は 1 回の ETA で 2 リクエスト、固定座標、scenario_delay 無視。
-- P-11: オフライン・UI・E2E の自動テストなし（planner 7 件・simulation 計算 6 件の単体テストのみ）。Playwright はリポジトリ外の一時スクリプト。
+- P-11: オフライン・UI・E2E の自動テストなし（planner 7 件・simulation 計算 12 件・offline ストア 3 件・driverDemo 5 件＝計 27 件の単体テストのみ）。Playwright はリポジトリ外の一時スクリプト。
 - P-12: 計画に advance_minutes / parking / alternatives を保存していない。
 - P-13: .env 自動読込なし（ドキュメントは修正済み、コードは未対応）。
 - P-14: 作成 API は 200 を返す。モック ETA の scenario_delay は 0〜60 に黙ってクランプ。
 - P-15: 車両割当は 1:1 固定。割当変更 API・交代履歴なし。
 - P-16: POST /api/plans にべき等性なし。再送で重複作成。
 - P-17: 料金・規約・法規・外部 API・KPI は一次情報で未確認。契約・投資判断前に確認必須。
-- P-18: 運行シミュレーションの地図・温度・CO2 は合成値。実テレマティクス・冷凍車温度管理基準・車内 CO2 基準ではない。
+- P-18: 運行シミュレーションの地図・温度・CO2・ルート最適化条件は合成値。実テレマティクス・冷凍車温度管理基準・車内 CO2 基準・リアルタイム交通/駐車場情報ではない。
+- P-19: 静的デモ公開（Cloudflare Pages 等）は端末内メモリのみで共有・永続化されず、公開範囲の制限も未設定（限定公開は Cloudflare Access 等）。
+- P-20: ドライバー端末デモの配車情報・ヘルスデバイス接続・法定休憩 60 分はクライアント内モック／デモ固定値。実配車システム API・Health Connect・実法令解釈には接続していない（要確認）。
 
 ----------------------------------------------------------------
 9. セッション終了時のルーティン
@@ -337,7 +376,8 @@ docs/
 1. オンライン／オフラインの planner 差異（P-01〜P-03）のどちらかを正として統一し、テスト追加。
 2. デモ認証・テナント分離・監査ログ・DB マイグレーション（P-04, P-05, P-08）の設計着手。
 3. 実テレマティクス／デジタコ連携の調査と、休憩検知判定・recorded_via 検証（P-06, P-07）の設計。
-4. Android の開発ビルドで端末内 Health Connect（b.ring）取得を検証（健康データは端末外に出さない）。
-5. TomTom 実キーでの動作確認（無料枠・2 リクエスト消費・利用規約を確認、P-10, P-17）。
-6. 料金・法規・外部データの一次情報確認と、docs/restpilot-v2-research.xlsx の更新。
-7. 次の変更分は、ユーザー承認後にコミットと Push（ryumakojima アカウント）。
+4. 実配車システム API・Health Connect 連携と法定休憩時間の確認（P-20）。現在はクライアント内モック。
+5. Android の開発ビルドで端末内 Health Connect（b.ring）取得を検証（健康データは端末外に出さない）。
+6. TomTom 実キーでの動作確認（無料枠・2 リクエスト消費・利用規約を確認、P-10, P-17）。
+7. 料金・法規・外部データの一次情報確認と、docs/restpilot-v2-research.xlsx の更新。
+8. 次の変更分は、ユーザー承認後にコミットと Push（ryumakojima アカウント）。

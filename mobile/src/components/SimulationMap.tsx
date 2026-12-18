@@ -2,12 +2,13 @@ import Svg, { Circle, G, Path, Polyline, Rect, Text as SvgText } from 'react-nat
 import { FREE_FLOW_MINUTES, STOPS } from '@/lib/planner';
 import {
   SIM_ROUTE_POINTS,
-  SIM_REST_STOP,
   routePointAt,
   routePointsUpTo,
   type SimulationSnapshot,
+  type SimulationTimeline,
 } from '@/lib/simulation';
 import { colors, monoFont } from '@/lib/theme';
+import type { Alternative } from '@/lib/types';
 
 const MAP_VIEWBOX = { width: 800, height: 460 };
 const MAP_LAND = '#F5F7F6';
@@ -32,6 +33,7 @@ function StopMarker({
   labelBelow,
   passed,
   isRestStop,
+  muted,
 }: {
   id: string;
   x: number;
@@ -39,8 +41,10 @@ function StopMarker({
   labelBelow: boolean;
   passed: boolean;
   isRestStop: boolean;
+  muted: boolean;
 }) {
   const labelY = labelBelow ? y + 34 : y - 28;
+  const labelColor = isRestStop ? colors.accent : muted ? colors.faint : colors.sub;
   return (
     <G>
       {isRestStop ? (
@@ -60,8 +64,9 @@ function StopMarker({
         cy={y}
         r={13}
         fill={passed ? colors.accent : colors.surface}
-        stroke={passed ? colors.accent : colors.lineStrong}
+        stroke={colors.lineStrong}
         strokeWidth={2.2}
+        opacity={muted && !passed ? 0.72 : 1}
       />
       <SvgText
         x={x}
@@ -69,7 +74,7 @@ function StopMarker({
         textAnchor="middle"
         fontSize={12.5}
         fontWeight="800"
-        fill={passed ? colors.accentInk : colors.ink}
+        fill={passed ? colors.accentInk : muted ? colors.sub : colors.ink}
       >
         {id}
       </SvgText>
@@ -79,7 +84,7 @@ function StopMarker({
         textAnchor="middle"
         fontSize={12}
         fontWeight="700"
-        fill={isRestStop ? colors.accent : colors.sub}
+        fill={labelColor}
       >
         {`${id}地点${isRestStop ? '・休憩' : ''}`}
       </SvgText>
@@ -87,15 +92,31 @@ function StopMarker({
   );
 }
 
-export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
+export function SimulationMap({
+  snapshot,
+  timeline,
+  alternatives,
+}: {
+  snapshot: SimulationSnapshot;
+  timeline: SimulationTimeline;
+  alternatives?: Alternative[];
+}) {
   const allPoints = pointsString(SIM_ROUTE_POINTS);
   const traveledPoints = pointsString(routePointsUpTo(snapshot.routeFraction));
   const truck = routePointAt(snapshot.routeFraction);
-  const restStop = STOPS.find((stop) => stop.id === SIM_REST_STOP);
+  const restStop = STOPS.find((stop) => stop.id === timeline.restStop) ?? STOPS[0];
   const stopPositions = STOPS.map((stop) => {
     const point = routePointAt(stopFraction(stop.minutes_from_start));
     return { ...stop, point };
   });
+  const restPoint =
+    stopPositions.find((stop) => stop.id === restStop.id)?.point ?? stopPositions[0].point;
+  const annotationAbove = restStop.id !== 'A';
+  const annotationY = annotationAbove ? restPoint.y - 58 : restPoint.y + 40;
+
+  function alternativeStatus(id: string): Alternative['status'] | undefined {
+    return alternatives?.find((alt) => alt.stop_id === id)?.status;
+  }
 
   return (
     <Svg
@@ -103,7 +124,7 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
       height="100%"
       viewBox={`0 0 ${MAP_VIEWBOX.width} ${MAP_VIEWBOX.height}`}
       preserveAspectRatio="xMidYMid meet"
-      accessibilityLabel="東京から静岡までの合成ルートマップ"
+      accessibilityLabel={`東京から静岡までの合成ルートマップ（${restStop.id}地点で休憩）`}
     >
       <Rect x={0} y={0} width={MAP_VIEWBOX.width} height={MAP_VIEWBOX.height} fill={MAP_LAND} />
 
@@ -198,7 +219,7 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
         東京
       </SvgText>
       <SvgText x={92} y={159} textAnchor="middle" fontSize={11} fontWeight="600" fill={colors.sub}>
-        07:00 出発
+        {`${timeline.departureClock} 出発`}
       </SvgText>
 
       <Circle
@@ -213,12 +234,14 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
         静岡
       </SvgText>
       <SvgText x={706} y={268} textAnchor="middle" fontSize={11} fontWeight="600" fill={colors.sub}>
-        10:20 到着予定
+        {`${timeline.arrivalClock} 到着予定`}
       </SvgText>
 
       {/* rest-stop candidates */}
       {stopPositions.map((stop) => {
         const fraction = stopFraction(stop.minutes_from_start);
+        const isRestStop = stop.id === timeline.restStop;
+        const passed = snapshot.routeFraction >= fraction - 1e-9;
         return (
           <StopMarker
             key={stop.id}
@@ -226,18 +249,19 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
             x={stop.point.x}
             y={stop.point.y}
             labelBelow={stop.id !== 'A'}
-            passed={snapshot.routeFraction >= fraction - 1e-9}
-            isRestStop={stop.id === SIM_REST_STOP}
+            passed={passed}
+            isRestStop={isRestStop}
+            muted={alternativeStatus(stop.id) === 'infeasible' && !isRestStop && !passed}
           />
         );
       })}
 
       {/* rest stop window annotation */}
-      {restStop && snapshot.simMinute >= 20 && snapshot.simMinute < 80 ? (
+      {snapshot.phase === 'resting' ? (
         <G>
           <Rect
-            x={stopPositions[0].point.x - 46}
-            y={stopPositions[0].point.y + 42}
+            x={restPoint.x - 46}
+            y={annotationY}
             width={92}
             height={24}
             rx={12}
@@ -246,14 +270,14 @@ export function SimulationMap({ snapshot }: { snapshot: SimulationSnapshot }) {
             strokeWidth={1.2}
           />
           <SvgText
-            x={stopPositions[0].point.x}
-            y={stopPositions[0].point.y + 58}
+            x={restPoint.x}
+            y={annotationY + 16}
             textAnchor="middle"
             fontSize={10.5}
             fontWeight="800"
             fill={colors.accentOnSoft}
           >
-            休憩 07:20-08:20
+            {`休憩 ${timeline.restStartClock}-${timeline.restEndClock}`}
           </SvgText>
         </G>
       ) : null}

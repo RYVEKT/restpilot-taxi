@@ -1,185 +1,104 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
-import { Icon } from '@/components/Icons';
-import { VehicleCard } from '@/components/VehicleCard';
-import { ConditionSection } from '@/components/driver/ConditionSection';
-import { HistorySection } from '@/components/driver/HistorySection';
-import { RecommendationSection } from '@/components/driver/RecommendationSection';
-import { RestRecordSection } from '@/components/driver/RestRecordSection';
-import { TripInputsSection } from '@/components/driver/TripInputsSection';
-import {
-  Card,
-  DemoBanner,
-  Eyebrow,
-  ModeBadge,
-  Screen,
-  SectionTitle,
-  StepProgress,
-  TopNavBar,
-} from '@/components/ui';
-import { useDriverSession } from '@/hooks/useDriverSession';
-import { useApiMode } from '@/lib/client';
-import { colors, fontSize, maxWidth, space } from '@/lib/theme';
-import type { DriverId } from '@/lib/types';
-
-const DRIVER_NAMES: Record<DriverId, string> = {
-  'demo-01': 'ドライバー 01',
-  'demo-02': 'ドライバー 02',
-};
+import { useRouter } from 'expo-router';
+import { useEffect } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { DeviceFrame } from '@/components/DeviceFrame';
+import { DriverApp } from '@/components/DriverApp';
+import { DemoBanner, Eyebrow, ModeBadge } from '@/components/ui';
+import { checkHealth, useApiMode } from '@/lib/client';
+import { colors, fontSize, radius, space } from '@/lib/theme';
 
 export default function DriverScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const identity: DriverId = id === 'demo-02' ? 'demo-02' : 'demo-01';
-  return <DriverSession key={identity} identity={identity} />;
-}
-
-function DriverSession({ identity }: { identity: DriverId }) {
   const router = useRouter();
   const mode = useApiMode();
-  const session = useDriverSession(identity);
-  const historySectionIndex = session.savedPlan ? '05' : '04';
+
+  useEffect(() => {
+    void checkHealth();
+  }, []);
+
+  function goHome() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }
 
   return (
-    <Screen width={maxWidth.driver}>
-      <TopNavBar
-        backLabel="ホーム"
-        onBack={() => router.replace('/')}
-        right={
-          <>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.topBar}>
+          <Pressable
+            onPress={goHome}
+            hitSlop={10}
+            accessibilityRole="button"
+            style={styles.backButton}
+          >
+            <Text style={styles.backText}>← ホーム</Text>
+          </Pressable>
+          <View style={styles.topRight}>
             <DemoBanner />
             <ModeBadge mode={mode} />
-          </>
-        }
-      />
+          </View>
+        </View>
 
-      <View style={styles.pageHead}>
-        <Eyebrow>DRIVER</Eyebrow>
-        <Text style={styles.pageTitle}>{DRIVER_NAMES[identity]}</Text>
-        <Text style={styles.pageSubtitle}>きょうの休憩を、無理なく計画する。</Text>
-      </View>
+        <View style={styles.captionRow}>
+          <Eyebrow>DRIVER DEVICE</Eyebrow>
+          <Text style={styles.captionText}>
+            1台の端末モックの中で、乗務開始から休憩記録まで操作します。
+          </Text>
+        </View>
 
-      <StepProgress steps={session.steps} />
+        <DeviceFrame testID="driver-device-frame">
+          <DriverApp />
+        </DeviceFrame>
 
-      <VehicleCard vehicle={session.vehicle} error={session.vehicleError} />
-
-      <ConditionSection
-        sleepMode={session.sleepMode}
-        onSleepModeChange={session.setSleepMode}
-        sleepBig={session.sleepBig}
-        manualHours={session.manualHours}
-        manualMinutes={session.manualMinutes}
-        onManualHoursChange={session.setManualHours}
-        onManualMinutesChange={session.setManualMinutes}
-        condition={session.condition}
-        onSelectCondition={session.selectCondition}
-      />
-
-      {session.condition === null ? (
-        <>
-          <SectionTitle index="02" title="運行条件" />
-          <Card tone="muted" style={styles.lockedCard}>
-            <View style={styles.lockedRow}>
-              <Icon name="info" size={18} color={colors.faint} strokeWidth={2.2} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={styles.lockedTitle}>体調チェック後に進めます</Text>
-                <Text style={styles.lockedText}>
-                  「問題ない」を選ぶと、運行条件の入力と休憩の提案ができます。
-                </Text>
-              </View>
-            </View>
-          </Card>
-        </>
-      ) : null}
-
-      {session.condition === 'ok' ? (
-        <>
-          <TripInputsSection
-            departure={session.departure}
-            onSelectDeparture={session.selectDeparture}
-            restTarget={session.restTarget}
-            onSelectRestTarget={session.selectRestTarget}
-            advance={session.advance}
-            onSelectAdvance={session.selectAdvance}
-            deadline={session.deadline}
-            onSelectDeadline={session.selectDeadline}
-            parkingB={session.parkingB}
-            onSelectParkingB={session.selectParkingB}
-            scenarioDelay={session.scenarioDelay}
-            delayMode={session.delayMode}
-            onSelectScenarioDelay={session.selectScenarioDelay}
-            eta={session.eta}
-            etaLoading={session.etaLoading}
-            etaError={session.etaError}
-            onFetchEta={() => void session.handleFetchEta()}
-          />
-
-          <RecommendationSection
-            reco={session.reco}
-            recoError={session.recoError}
-            recoLoading={session.recoLoading}
-            savingPlan={session.savingPlan}
-            savedPlan={session.savedPlan}
-            onRecommend={() => void session.handleRecommend()}
-            onSavePlan={() => void session.handleSavePlan()}
-            onResetPlan={session.resetPlan}
-          />
-        </>
-      ) : null}
-
-      {session.savedPlan ? (
-        <RestRecordSection
-          savedPlan={session.savedPlan}
-          detectedRest={session.detectedRest}
-          vehicleMatchesPlan={session.vehicleMatchesPlan}
-          parkedConfirmed={session.parkedConfirmed}
-          onToggleParkedConfirmed={session.toggleParkedConfirmed}
-          actualStart={session.actualStart}
-          onUpdateActualStart={session.updateActualStart}
-          actualEnd={session.actualEnd}
-          onUpdateActualEnd={session.updateActualEnd}
-          feedback={session.feedback}
-          onSelectFeedback={session.selectFeedback}
-          restRecordedVia={session.restRecordedVia}
-          restError={session.restError}
-          restSaving={session.restSaving}
-          onApplyVehicleEvidence={session.applyVehicleEvidence}
-          onRecordRest={() => void session.handleRecordRest()}
-        />
-      ) : null}
-
-      <HistorySection
-        sectionIndex={historySectionIndex}
-        history={session.history}
-        historyError={session.historyError}
-        onRefresh={() => void session.loadHistory()}
-        onStartRecording={session.startRecordingFromHistory}
-      />
-
-      <Text style={styles.footnote}>
-        眠気があるときは、予定にかかわらず安全を確保して速やかに休憩してください。
-      </Text>
-    </Screen>
+        <Text style={styles.footnote}>
+          表示しているデータはすべて合成データです。実際の交通情報・駐車場の満空・法令の判断には使えません。
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  pageHead: { marginBottom: space.lg },
-  pageTitle: {
-    fontSize: fontSize.hero,
-    fontWeight: '800',
-    color: colors.ink,
-    letterSpacing: -0.7,
-    marginTop: 6,
+  safe: { flex: 1, backgroundColor: colors.bg },
+  scroll: { flex: 1, backgroundColor: colors.bg },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 40,
+    alignItems: 'center',
   },
-  pageSubtitle: { fontSize: fontSize.body, color: colors.sub, marginTop: 5, lineHeight: 24 },
-  lockedCard: { paddingVertical: 18 },
-  lockedRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  lockedTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.ink },
-  lockedText: { fontSize: fontSize.small, color: colors.sub, lineHeight: 21 },
+  topBar: {
+    width: '100%',
+    maxWidth: 460,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+    marginBottom: space.md,
+  },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  backButton: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  backText: { fontSize: fontSize.small, fontWeight: '600', color: colors.sub },
+  captionRow: { width: '100%', maxWidth: 430, marginBottom: 4 },
+  captionText: { fontSize: 11, color: colors.sub, lineHeight: 16, marginTop: 3 },
   footnote: {
-    fontSize: fontSize.caption,
+    width: '100%',
+    maxWidth: 430,
+    fontSize: 10.5,
     color: colors.faint,
-    lineHeight: 20,
-    marginTop: space.xxl,
+    lineHeight: 16,
+    marginTop: 8,
   },
 });

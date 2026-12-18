@@ -7,29 +7,115 @@
 ## 現在の状態（2026-12-18 時点）
 
 - **リポジトリ**: `restpilot-v2`（private: `ryumakojima/restpilot-v2`）
-- **ブランチ / HEAD**: `main`、`9d0433f`（Add operations simulation dashboard and update docs。`origin/main` と同期、未コミット変更なし）。
+- **ブランチ / HEAD**: `main`、`9b3a03d`（Update repository status in docs and PDF）。入口 2 つ・ドライバー端末モック刷新・ルート最適化・Cloudflare Pages 静的デモ対応などの変更は未コミット（Push も未実施）。
 - **動作確認**:
-  - バックエンド: `pytest -q` → **102 passed, 1 warning**（test_api 66 / test_planner 12 / test_traffic 24）
-  - モバイル: `npm run lint` 通過（0 errors / 0 warnings）、`npm run typecheck` 合格、`npm test` → **13 passed**（planner 7 + simulation 6）
-  - Web 静的ビルド: `npm run export:web` 成功。Playwright（リポジトリ外の一時スクリプト）で画面確認: 運行シミュレーション（再生・CO2 警告・休憩・温度警告・到着・遷移・モバイル幅）とドライバー/配車フロー（クリーン DB で再確認）ともにコンソールエラー 0
+  - バックエンド: `pytest -q` → **102 passed, 1 warning**（test_api 66 / test_planner 12 / test_traffic 24。今回の変更ではバックエンド未変更）
+  - モバイル: `npm run lint` 通過（0 errors / 0 warnings）、`npm run typecheck` 合格、`npm test` → **27 passed**（planner 7 + simulation 12 + offline 3 + driverDemo 5）
+  - Web 静的ビルド: `npm run export:web` 成功（`mobile/dist/` に `_redirects` コピーを確認）
+  - 実ブラウザ確認（Playwright、リポジトリ外の一時スクリプト）:
+    - `verify-driver-demo.cjs`（自己署名 HTTPS で静的配信）: **58 PASS / 0 FAIL**。ホーム入口 2 件のみ、端末枠の乗務開始→ヘルス接続（`b.ring G2（モック）`）→配車自動取得（RP-204、デモ営業所、08:00、12:00、車両、法定休憩 60 分デモ値・要確認）→自動最適化（`最適化しました`・B地点 08:50〜09:50・到着 11:20）、手動編集の dirty/計算中…/replan（前回提案保持）/自動リセット、計画確定→記録タブ→車両センサー検知（PブレーキON・空きあり）ワンタップ記録（`vehicle_sensor`）、折りたたみ手入力、履歴更新、同一 SPA セッションの `/fleet` 反映と健康データ非表示、`/simulation` のルート最適化継続、モバイル幅 390px の横溢れなし、API リクエスト 0、コンソールエラー 0 を確認。スクリーンショットは `C:\Users\kojim\AppData\Local\Temp\opencode\restpilot-shots\driver-demo-*.png`。
+    - `verify-optimizer.cjs`: ルート最適化の全 UI フローを確認（前回セッション）。
+    - `verify-static-https.cjs`: HTTPS 静的配信で API リクエスト 0・直リンク 200・コンソールエラー 0 を確認（前回セッション）。
   - 環境: Python 3.11.9（`.venv` はリポジトリルート）、Node.js v24.19.0 / npm 11.17.0
 - **DB**: `backend/restpilot.db` はクリーンなシード状態（企業=1 ドライバー=2 車両=2 計画=1 休憩記録=1、サンプル計画は `demo-02` のみ）。Git 無視対象。
-- **サーバー**: バックエンド・Web 静的サーバーとも停止済み。
-- **公開 Web デモ（Cloudflare Pages）**: `https://restpilot-v2-3x3.pages.dev/`（プロジェクト名 `restpilot-v2`、`mobile/dist/` を静的配信。バックエンド非公開のため `/driver`・`/fleet` はオフラインモック動作、`/simulation` は全機能動作）。
-- **ドキュメント**: `READMEAI.txt`、`docs/SPEC.md`（2.1）、`docs/how-to-use.md`、`PROBLEMS.md`（P-01〜P-18）、`docs/README.md`、`README.md`、`LAST_SESSION_LOG.md` を更新済み。`docs/restpilot-v2-spec-proposal-poc.pdf` も再生成済み（v2.1・11 ページ、運行シミュレーションとモバイル 13 テストを反映、pypdfium2 で描画確認）。Excel は変更なし。
-- **既知の問題**: `PROBLEMS.md` に P-01〜P-18。P-18（運行シミュレーションの地図・温度・CO2 は合成値で実データや基準に基づかない）を追加、P-11（UI/E2E テストなし）を更新。
+- **サーバー**: バックエンド・Web 静的サーバー（HTTP/HTTPS）とも停止済み。
+- **ドキュメント**: `READMEAI.txt`、`docs/SPEC.md`（2.4）、`docs/how-to-use.md`、`docs/deploy-cloudflare-pages.md`、`docs/README.md`、`PROBLEMS.md`（P-01〜P-20）、`README.md`、`LAST_SESSION_LOG.md` を更新済み。`docs/restpilot-v2-spec-proposal-poc.pdf` は v2.3・12 ページで再生成済み（pypdf でページ数・テキスト確認、生成スクリプトはリポジトリ外の一時ファイル）。Excel は変更なし。
+- **Cloudflare Pages 静的デモ**: `https://restpilot-v2.pages.dev` に最新ビルド（入口 2 つ・ドライバー端末モック刷新）をデプロイ済み（2026-12-18、`wrangler pages deploy dist --project-name restpilot-v2 --branch main --commit-dirty=true`）。本番 URL で `verify-driver-demo.cjs` を実行し **58 PASS / 0 FAIL**（API リクエスト 0・コンソールエラー 0）を確認。コード変更は未コミット・未 Push。独自ドメイン `restpilot.ryumakojima.com` は Pages に登録済みだが、DNS の CNAME 追加が必要で `pending`（Dashboard で `CNAME restpilot → restpilot-v2.pages.dev` / Proxied を追加後 `active` になる）。
+- **既知の問題**: `PROBLEMS.md` に P-01〜P-20。P-20 追加（ドライバー端末デモの配車情報・ヘルスデバイス・法定休憩 60 分はクライアント内モック／固定値）。P-11 更新（driverDemo 5 件・`verify-driver-demo.cjs`）、P-07 / P-16 の場所を `DriverApp.tsx` に更新。
 
 ## 未解決事項・次の優先順位
 
-1. **planner 差異の統一（P-01〜P-03）**: 日付跨ぎの `delivery_conflict`、`H:MM` 許容、`replan` 時の `delivery_conflict`／理由文をバックエンドかオフラインのどちらかに統一し、境界ケースのテストを追加する。
-2. **本番相当の基盤設計**: 認証・テナント分離・監査ログ（P-05）、DB マイグレーション（P-04）、運行日・日付跨ぎ（P-08）を設計・実装する。それまでローカル専用（`127.0.0.1`）を維持し、インターネットに公開しない。
-3. **実テレマティクス／デジタコ連携（P-06, P-07, P-15）**: 1〜2 社・2〜3 台の実証パートナーを想定し、車両データの取得経路（テレマティクス API／デジタコ CSV・API／ゲートウェイ）を確認する。休憩検知の判定ロジックと `recorded_via` のサーバー検証を設計する。車両割当の 1:1 固定（P-15）の解除も検討する。運行シミュレーションを実データ化する場合は P-18 の確認事項（センサー精度、温度帯・CO2 閾値の根拠、地図ライセンス等）を先に整理する。
-4. **Health Connect 実機確認**: Android の開発ビルドで b.ring G2 の睡眠データを端末内取得（`react-native-health-connect`）。健康データは端末外に出さない。
-5. **TomTom 実キーでの動作確認（P-10, P-17）**: 無料枠・料金・利用規約を一次情報で確認。1 回の ETA 取得で 2 リクエスト消費すること、固定座標、`scenario_delay` 無視を把握した上で検証する。
-6. **一次情報の確認（P-17）**: 料金・法規・外部データ（TomTom、JARTIC、NEXCO 中日本、b.ring、デジタコ各社、改善基準告示、駐車場・休憩施設、KPI 前提）を公式情報・契約窓口で確認し、`docs/restpilot-v2-research.xlsx` を更新する。専門家（法務・労務）の確認が必要。
-7. **テスト拡充（P-11）**: オフライン実装の単体テスト、画面のコンポーネントテスト、E2E（Playwright 等）をリポジトリ内に追加する。現在の自動テストは計算ロジック 13 件（planner 7 + simulation 6）のみ。
-8. **ドキュメント**: 仕様・提案 PDF は v2.1（2026-12-18 時点、運行シミュレーション反映済み）に更新済み。今後画面や数値を追加したら `make_restpilot_pdf.py` を更新して再生成する。
-9. **今後の変更**: ユーザー承認後にコミットと Push（`ryumakojima` アカウントを使用）。
+1. **今回の変更のコミット・Push（ユーザー承認待ち）**: 未コミット変更（入口 2 つ・ドライバー端末モック・運行管理ダッシュボード見出し・ドキュメント/PDF）を確認後、`ryumakojima` アカウントでコミット・Push する。Cloudflare Pages `restpilot-v2` へは 2026-12-18 にデプロイ済み（最新ビルド）。
+2. **独自ドメインの DNS 追加（ユーザー操作待ち）**: Cloudflare Dashboard の `ryumakojima.com` → DNS → Records で `CNAME` `restpilot` → `restpilot-v2.pages.dev`（Proxied）を追加する。Pages の Custom domains に `restpilot.ryumakojima.com` は登録済みなので、DNS 追加後に `active` になる。追加後に `https://restpilot.ryumakojima.com/` を確認する。仲間内限定なら Cloudflare Access を検討。認証・DB なしの静的デモなのでバックエンドは公開しない。
+3. **ドライバー端末デモのモック依存（P-20）**: 実配車システム API・Health Connect・法定休憩時間の確認（要確認）と接続設計。旧画面にあった体調による計画ブロックは端末デモにはないため、安全確保の注意文と運用ルールを確認する。
+4. **planner 差異の統一（P-01〜P-03）**: 日付跨ぎの `delivery_conflict`、`H:MM` 許容、`replan` 時の `delivery_conflict`／理由文をバックエンドかオフラインのどちらかに統一し、境界ケースのテストを追加する。
+5. **本番相当の基盤設計**: 認証・テナント分離・監査ログ（P-05）、DB マイグレーション（P-04）、運行日・日付跨ぎ（P-08）を設計・実装する。それまでバックエンドはローカル専用（`127.0.0.1`）を維持し、インターネットに公開しない。
+6. **実テレマティクス／デジタコ連携（P-06, P-07, P-15）**: 1〜2 社・2〜3 台の実証パートナーを想定し、車両データの取得経路を確認する。休憩検知の判定ロジックと `recorded_via` のサーバー検証を設計する。運行シミュレーションを実データ化する場合は P-18 の確認事項を先に整理する。
+7. **Health Connect 実機確認**: Android の開発ビルドで b.ring G2 の睡眠データを端末内取得。健康データは端末外に出さない。
+8. **TomTom 実キーでの動作確認（P-10, P-17）**: 無料枠・料金・利用規約を一次情報で確認。
+9. **一次情報の確認（P-17）**: 料金・法規・外部データの前提を公式情報・契約窓口で確認し、`docs/restpilot-v2-research.xlsx` を更新する。
+10. **テスト拡充（P-11）**: オフライン実装・`OFFLINE_ONLY`・画面・E2E の自動テストをリポジトリ内に追加する。現在の自動テストは計算ロジック・オフラインストア 27 件（planner 7 + simulation 12 + offline 3 + driverDemo 5）のみ。
+
+---
+
+## 2026-12-18 セッション（ホーム入口 2 つ・ドライバー端末モック刷新）
+
+### 目的
+
+1. デモの入口を「ドライバーが実際に見る画面」と「運行管理者が実際に見る画面」の 2 つだけにする（ドライバー 01 / 02 の選択カード、運行シミュレーションのトップレベルカードを削除）。
+2. ドライバー体験を 1 台の端末モック内のインタラクティブなフローに刷新する。乗務開始のワンタップで、ヘルスデバイス接続（モック）→ 配車システムからの本日運行の自動取得（モック）→ 休憩地点の自動最適化 → 計画確定 → 記録・履歴まで進む。条件の手動編集と手入力記録は折りたたみの補助操作として残す。
+
+### 実施内容
+
+#### 1. ホームと画面導線
+
+- `mobile/src/app/index.tsx`: 入口を `role-driver`（「ドライバーが見る画面」→ `/driver`）と `role-dispatcher`（「運行管理者が見る画面」→ `/fleet`）の 2 カードに刷新。ブランド/ヒーロー、デモ・合成データ表記、接続状態、シミュレーションへの案内文を更新。
+- `mobile/src/app/fleet.tsx`: 見出しを「運行管理ダッシュボード」に変更。「ライブ運行デモ」ボタンから `/simulation` への導線を維持。ドライバー一覧には `demo-01` / `demo-02` を表示（健康データは非表示）。
+- `mobile/src/app/simulation.tsx`: フッターリンクを `/driver`（ドライバー端末モック）と `/fleet`（運行管理ダッシュボード）に更新。
+- `/driver`・`/fleet`・`/simulation` の戻るボタンは `router.canGoBack() ? router.back() : router.replace('/')` に統一。
+
+#### 2. ドライバー端末モック（`/driver`）
+
+- 新規 `mobile/src/lib/driverDemo.ts`: `DEMO_DRIVER_ID = 'demo-01'`、`DEMO_HEALTH_DEVICE`（`b.ring G2（モック）`、睡眠 6時間40分、23:10〜05:50、端末内のみの注記）、`DEMO_ASSIGNMENT`（運行番号 `RP-204`、東京営業所（デモ）→ 静岡営業所（デモ）、出発 08:00、納品期限 12:00、法定休憩 60 分、大型ウイングトラック `品川 100 あ 12-34`／車台 `RP2-DEMO-0001`、配車システム（モック）から自動取得）、選択肢配列、`requestFromAssignment` / `autoRecommendation` / `thresholdMinutes` などのヘルパー。
+- 新規 `mobile/src/components/DeviceFrame.tsx`: 端末ベゼル・モックステータスバー（8:00 / 5G）・ホームインジケータを持つ枠（幅最大 430px・高さ最大 800px 程度）。
+- 新規 `mobile/src/components/DriverApp.tsx`: 端末内のインタラクティブ UI。
+  - 起動段階 `boarding → health → dispatch → optimizing → ready`。乗務開始ボタンでヘルス接続（約 0.4 秒）→配車取得（約 0.5 秒）→自動最適化（約 0.4 秒）。
+  - 初期条件（08:00、60 分、早めなし、遅れなし、A/B 空きあり、C 空き不明、期限 12:00）で B地点 08:50〜09:50・到着予定 11:20 を自動提案し「最適化しました」を表示。
+  - 状態 `draft` / `activeRequest` / `activeRec` / `optimizeStatus`（`optimized` / `dirty` / `calculating` / `replan`）/ `replanRec` / `freshlyOptimized`。手動編集は「条件を手動で編集」の折りたたみ内にあり、編集で dirty、`計算中…` オーバーレイ、replan 時は前回の有効な提案を保持。自動設定に戻して計算可能。
+  - 計画確定（`save-plan-button`）で保存し、「記録」タブへ自動切替。センサー検知（PブレーキON・駐車場観測・停車時刻）のワンタップ記録（`vehicle_sensor`）と、折りたたみの手入力フォーム（駐車確認必須、`manual`）。
+  - ボトムタブ「きょうの運行」「記録」、履歴一覧、エラー表示、プライバシー・合成データ注記。法定休憩 60 分は「デモ設定・要確認」と表示。
+- `mobile/src/app/driver.tsx`: `DeviceFrame` + `DriverApp` の薄いラッパーへ変更。`demo-01` 固定（`?id=demo-02` 等は無視）。ヘッダー・注記を簡潔化。
+- 新規 `mobile/src/lib/driverDemo.test.ts`（5 テスト）を追加し、`mobile/package.json` の `test` スクリプトに追加。リモート PR #2 で追加された `offline.test.ts`（3 テスト）と合わせて 27 テスト。
+- 旧 `VehicleCard.tsx` は未使用の残存コンポーネント。
+
+#### 3. オフライン・運行管理ダッシュボード
+
+- バックエンドは変更なし。静的デモ（`OFFLINE_ONLY`）では端末内メモリのモックを同一 SPA セッション内で共有し、`/driver` で保存・記録した計画/実績が `/fleet` の一覧に反映される（再読み込みで初期化）。`/simulation` は従来どおり全機能動作し、API リクエストは 0。
+
+#### 4. ドキュメント・PDF
+
+- `README.md` / `READMEAI.txt` / `docs/README.md` / `docs/how-to-use.md` を入口 2 つ・端末モックの自動フロー・運行管理ダッシュボード・27 テスト・P-20 に更新。
+- `docs/SPEC.md` を 2.4 に更新（1.2 役割/画面、1.3/1.4、4.1 ホーム、4.2 ドライバー端末モック、4.3 運行管理ダッシュボード、4.4 フッター、5.6 不変条件、8 データ境界、10 実装状況、13 検証結果、14 P-20、16 変更履歴）。
+- `PROBLEMS.md`: P-20 を追加、P-07 / P-11 / P-16 の場所・テスト件数を更新（P-01〜P-20）。
+- `docs/restpilot-v2-spec-proposal-poc.pdf` を v2.3・12 ページで再生成（`make_restpilot_pdf.py` を一時フォルダで更新）。
+
+### 検証コマンドと結果（2026-12-18 実施）
+
+```powershell
+Set-Location C:\Users\kojim\aiaii\unten\restpilot-v2\mobile
+npm.cmd run lint          # -> 通過（0 errors, 0 warnings）
+npm.cmd run typecheck     # -> 通過
+npm.cmd test              # -> 27 passed（planner 7 + simulation 12 + offline 3 + driverDemo 5）
+npm.cmd run export:web    # -> 成功（mobile/dist、_redirects を確認）
+node C:\Users\kojim\AppData\Local\Temp\opencode\verify-driver-demo.cjs
+# -> 58 PASS / 0 FAIL（HTTPS 静的配信、API リクエスト 0、コンソールエラー 0）
+```
+
+- バックエンドは未変更（既存 102 passed、DB はクリーンなシード状態のまま）。
+- 検証用の一時 HTTPS サーバーは停止済み。
+
+### 決定事項
+
+- ホームの入口は 2 つのみ。`/simulation` は `/fleet` の「ライブ運行デモ」から開く。
+- ドライバー画面は `demo-01` 固定の 1 台の端末モック。配車情報・ヘルスデバイス接続・法定休憩 60 分はクライアント内モック／デモ固定値（P-20）。法定休憩は「要確認」と明記。
+- 条件の手動編集と手入力記録は折りたたみの補助操作。自動取得・自動最適化を既定の導線とする。
+- バックエンド変更なし。認証ヘッダー（`X-Demo-Identity`）は引き続きなりすまし可能なデモ用。
+
+### 未解決事項 / 次の一手
+
+- リモート `origin/main` の PR #1〜#5（UI 刷新・モジュール分割・Cloudflare Pages 設定・PDF 軽量化）へ rebase して統合。コード変更はコミット・Push する。
+- 今回の変更はデプロイ済み（`https://restpilot-v2.pages.dev`、本番 URL で `verify-driver-demo.cjs` 58 PASS / 0 FAIL・API リクエスト 0・コンソールエラー 0）。
+- 独自ドメイン `restpilot.ryumakojima.com` は DNS CNAME 追加待ち（`pending`）。ユーザーは DNS 作業を避けたい意向で、`ryumakojima.com/restpilot` のようなパス配信を希望しているが、Cloudflare Pages はホスト名単位の割り当てでパス配下配信には Worker 等の追加構成が必要。当面は `https://restpilot-v2.pages.dev` を案内する。
+- P-20 のモック依存（実配車 API・Health Connect・法定休憩時間の確認）は継続課題。
+- 既存の優先順位（P-01〜P-03 の planner 差異、認証・テナント・DB マイグレーション、実テレマティクス連携、Health Connect 実機、TomTom 実キー、一次情報確認、テスト拡充）は継続。
+
+### 変更ファイル
+
+- 新規: `mobile/src/components/DeviceFrame.tsx`, `mobile/src/components/DriverApp.tsx`, `mobile/src/lib/driverDemo.ts`, `mobile/src/lib/driverDemo.test.ts`, `mobile/public/_redirects`, `docs/deploy-cloudflare-pages.md`
+- 変更: `mobile/src/app/index.tsx`, `mobile/src/app/driver.tsx`, `mobile/src/app/fleet.tsx`, `mobile/src/app/simulation.tsx`, `mobile/src/components/SimulationMap.tsx`, `mobile/src/lib/client.ts`, `mobile/src/lib/simulation.ts`, `mobile/src/lib/simulation.test.ts`, `mobile/package.json`, `README.md`, `READMEAI.txt`, `docs/SPEC.md`, `docs/how-to-use.md`, `docs/README.md`, `docs/restpilot-v2-spec-proposal-poc.pdf`, `PROBLEMS.md`, `LAST_SESSION_LOG.md`（前セッションからの未コミット分を含む）
+- 未コミット（HEAD `9b3a03d`）。
+
+---
 
 ---
 
@@ -69,6 +155,79 @@
 - `docs/SPEC.md`
 - `READMEAI.txt`
 - `LAST_SESSION_LOG.md`
+
+---
+
+---
+
+## 2026-12-18 セッション（Cloudflare Pages 静的デモ対応・ドキュメント整備）
+
+### 目的
+
+1. 仲間内に見せる用途で、Cloudflare の独自ドメインを使った静的ホスティング（Cloudflare Pages）の設定・手順・検証を整える。
+2. 前セッションまでのルート最適化・ドキュメントの未完了分（PDF v2.2・件数等）を仕上げる。
+
+### 実施内容
+
+#### 1. Cloudflare Pages 静的デモ
+
+- `mobile/public/_redirects` を追加（`/* /index.html 200`）。`npm.cmd run export:web` で `mobile/dist/_redirects` にコピーされることを確認。
+- `mobile/src/lib/client.ts`: `https` 配信かつ `EXPO_PUBLIC_API_URL` 未設定の場合に `OFFLINE_ONLY` とし、`rawRequest` がネットワークへ出ず `TypeError` を投げるようにした。初期モードは `offline` になり、`tryNetwork` が端末内モックへフォールバックする。`/health` への fetch も行わない。
+- `docs/deploy-cloudflare-pages.md` を新規作成: Cloudflare Pages Direct Upload（`npx wrangler login` → `pages project create` → `pages deploy`）、Git 連携設定、Custom domains、静的デモの挙動（`/simulation` は全機能使用、ドライバー/配車はメモリ内のみ、リロードで初期化、バックエンド非公開）を記載。
+- `wrangler`（npx 一時実行 4.176.0）でログイン・プロジェクト作成・デプロイを実施。`pages project create` は `--force` なしだと Workers へ委譲されて失敗したため `--force` を付けて作成した（デプロイには不要）。公開 URL `https://restpilot-v2.pages.dev` で `/`・`/simulation`・`/driver?id=demo-01`・`/fleet` が 200、オフライン表示、API リクエスト 0、コンソールエラー 0、ルート最適化（B地点空きあり→07:50〜08:50）を確認。
+- 独自ドメイン `restpilot.ryumakojima.com` を Pages の Custom domains に API で追加したが、wrangler の OAuth トークンに DNS 編集スコープがなく CNAME が未作成のため `pending`。Dashboard での CNAME 追加（`restpilot` → `restpilot-v2.pages.dev`、Proxied）をユーザーに依頼中。
+
+#### 2. ドキュメント・PDF
+
+- `docs/SPEC.md` を 2.3 に更新（`OFFLINE_ONLY`・`_redirects`・3.2 実行環境・環境変数表・検証結果・変更履歴）。
+- `README.md` / `READMEAI.txt` / `docs/README.md` / `docs/how-to-use.md` に Cloudflare Pages 手順への導線、テスト 19 件、P-19 を反映。
+- `PROBLEMS.md`: P-11 を更新（simulation テスト 12 件・一時検証スクリプト）、P-18 にルート最適化条件も合成値であり既存 `recommendPlan` の再利用である旨を追記、P-19（静的デモはメモリのみ・共有なし・公開範囲制限なし）を追加。
+- 一時 PDF 生成スクリプト `make_restpilot_pdf.py` を v2.2・モバイル 19 件・ルート最適化・Cloudflare Pages 対応に更新し、`docs/restpilot-v2-spec-proposal-poc.pdf` を再生成（11 ページ、pypdf/pypdfium2 で確認）。
+
+### 検証コマンドと結果（2026-12-18 実施）
+
+```powershell
+Set-Location C:\Users\kojim\aiaii\unten\restpilot-v2\backend
+..\.venv\Scripts\python.exe -m pytest -q          # -> 102 passed, 1 warning
+
+Set-Location ..\mobile
+npm.cmd run lint                                   # -> 通過（0 errors, 0 warnings）
+npm.cmd run typecheck                              # -> 通過
+npm.cmd test                                       # -> 19 passed（planner 7 + simulation 12）
+npm.cmd run export:web                             # -> 成功、dist/_redirects を確認
+node C:\Users\kojim\AppData\Local\Temp\opencode\verify-static-https.cjs
+# -> offline badge true, api requests [], / /simulation /driver /fleet すべて 200、errors []
+```
+
+- `wrangler whoami` でログイン確認後、`wrangler pages project create restpilot-v2 --production-branch main --force` → `wrangler pages deploy dist --project-name restpilot-v2 --branch main --commit-dirty=true` でデプロイ成功（`https://restpilot-v2.pages.dev`）。
+- `verify-pages-prod.cjs`: 本番 URL で `/simulation` 200・オフライン・ルート最適化（B 地点 07:50〜08:50）、`/`・`/driver?id=demo-01`・`/fleet` 200、API リクエスト 0、コンソールエラー 0 を確認。
+- 独自ドメイン `restpilot.ryumakojima.com` を Pages API で追加（`status: initializing` → `pending`）。wrangler OAuth に DNS 編集スコープがなく CNAME 未作成のため、Dashboard での CNAME 追加待ち。
+- DB 確認: 企業=1 ドライバー=2 車両=2 計画=1 休憩記録=1（クリーン）。
+
+### 次の一手
+
+- Cloudflare Dashboard で `ryumakojima.com` に `CNAME restpilot → restpilot-v2.pages.dev`（Proxied）を追加し、`https://restpilot.ryumakojima.com` の HTTPS・直リンク・ルート最適化を確認する。
+- 変更は引き続き未コミット。ユーザー承認後にコミット・Push する。
+
+---
+
+## 2026-12-18 セッション（ルート最適化パネル追加）
+
+### 目的
+
+- ルートマップ上で、渋滞遅れ・目標休憩時間・駐車場空き状況（すべて合成条件）を切り替えて休憩地点を再計算し、`計算中…` → `最適化しました` → 最適化後ルートへ更新する UI を追加する。
+
+### 実施内容
+
+- `mobile/src/lib/simulation.ts`: `buildSimulationTimeline(plan)` を任意の休憩地点・休憩分数・渋滞遅れに対応させ、`optimizeSimulationRoute(conditions)` を追加（`planner.ts` の `recommendPlan` を再利用）。条件は `restTargetMinutes`（60 default / 90）、`delay`（0 / 11 / 20）、A/B/C の駐車場状態（available / uncertain / full）。候補なしは `replan` でタイムラインを返さない。
+- `mobile/src/lib/simulation.test.ts`: 最適化の 6 テストを追加（デフォルト A、B 空きありで B、渋滞+11分で A、候補なし replan、目標 90 分で C、目標 90 分＋渋滞+11分で B）。合計 12 テスト。
+- `mobile/src/app/simulation.tsx` / `mobile/src/components/SimulationMap.tsx`: 地図カード内に最適化パネル（`route-optimizer`、`delay-0/11/20`、`target-60/90`、`parking-A/B/C-{available|uncertain|full}`、`optimize-button`、`optimize-status`、`map-calculating`）を追加。状態は `optimized` / `dirty` / `calculating`（1.1 秒）/ `replan`。成功時はルート・時刻・地図・イベントログ・サマリーを更新し再生を先頭から開始。replan 時は警告を出し前回の有効ルートを保持。タイムライン・温度・CO2・イベントを休憩地点と分数に応じて動的化。
+- 検証: `verify-optimizer.cjs` で全フローとモバイル幅 390px を確認。`docs/SPEC.md` 2.2 としてルート最適化仕様・検証結果を反映、`README.md`・`docs/how-to-use.md` を更新。
+
+### 結果
+
+- 確認した選択結果: デフォルト → A 07:20〜08:20・10:20 着 / B 空きあり → B 07:50〜08:50・10:20 着 / 渋滞+11分 → 閾値 49 分で A・10:31 着 / 目標 90 分・全空き → C 08:25〜09:55・10:50 着 / 候補なし → replan・前回 C ルート保持。
+- 未コミット変更（当時）: `mobile/src/lib/simulation.ts`・`simulation.test.ts`・`mobile/src/components/SimulationMap.tsx`・`mobile/src/app/simulation.tsx`、ドキュメント一式。
 
 ---
 
