@@ -30,7 +30,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/planner.test.ts src/lib/simulation.test.ts",
+    "test": "tsx --test src/lib/planner.test.ts src/lib/simulation.test.ts src/lib/offline.test.ts",
     "export:web": "expo export --platform web",
     "lint": "expo lint"
   },

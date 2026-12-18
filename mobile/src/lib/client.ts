@@ -25,8 +25,8 @@ import type {
 export type ApiMode = 'unknown' | 'api' | 'offline';
 
 function resolveApiUrl(): string {
-  const configured = process.env.EXPO_PUBLIC_API_URL;
-  if (configured) return configured.replace(/\/$/, '');
+  const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
   const hostUri = Constants.expoConfig?.hostUri;
   if (hostUri) {
     const host = hostUri.split(':')[0];
@@ -63,6 +63,21 @@ export function useApiMode(): ApiMode {
   return useSyncExternalStore(subscribe, getApiMode, getApiMode);
 }
 
+function extractErrorDetail(data: unknown, status: number): string {
+  const fallback = `エラーが発生しました（HTTP ${status}）`;
+  if (!data || typeof data !== 'object' || !('detail' in data)) return fallback;
+  const { detail } = data as { detail?: unknown };
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0];
+    if (first && typeof first === 'object' && 'msg' in first && typeof first.msg === 'string') {
+      return first.msg.replace(/^Value error,\s*/i, '');
+    }
+    return '入力内容を確認してください。';
+  }
+  return fallback;
+}
+
 async function rawRequest<T>(
   method: 'GET' | 'POST',
   path: string,
@@ -86,15 +101,13 @@ async function rawRequest<T>(
   }
 
   if (!response.ok) {
-    let detail = `エラーが発生しました（HTTP ${response.status}）`;
+    let parsed: unknown = null;
     try {
-      const data = (await response.json()) as { detail?: unknown };
-      if (typeof data?.detail === 'string') detail = data.detail;
-      else if (Array.isArray(data?.detail)) detail = '入力内容を確認してください。';
+      parsed = await response.json();
     } catch {
-      // keep generic detail
+      // fall through to generic HTTP error message
     }
-    throw new ApiError(response.status, detail);
+    throw new ApiError(response.status, extractErrorDetail(parsed, response.status));
   }
   return (await response.json()) as T;
 }
@@ -124,7 +137,10 @@ export async function checkHealth(): Promise<ApiMode> {
 
 export async function fetchEta(scenarioDelay: number): Promise<EtaInfo> {
   const eta = await tryNetwork(() =>
-    rawRequest<EtaInfo>('GET', `/api/traffic/eta?scenario_delay=${encodeURIComponent(String(scenarioDelay))}`),
+    rawRequest<EtaInfo>(
+      'GET',
+      `/api/traffic/eta?scenario_delay=${encodeURIComponent(String(scenarioDelay))}`,
+    ),
   );
   return eta ?? localEta(scenarioDelay);
 }
