@@ -103,6 +103,24 @@ npm.cmd run export:web
 
 ---
 
+### 2.3 公開 Web デモ（Cloudflare Pages）
+
+ローカル環境を構築せず、ブラウザから動作確認できる静的 Web デモを Cloudflare Pages（プロジェクト名: `restpilot-v2`）で公開しています。
+
+- **ホーム（ロール選択）**: <https://restpilot-v2-3x3.pages.dev/>
+- **ドライバー画面**: <https://restpilot-v2-3x3.pages.dev/driver?id=demo-01>（`demo-02` も可）
+- **配車ダッシュボード**: <https://restpilot-v2-3x3.pages.dev/fleet>
+- **運行シミュレーション**: <https://restpilot-v2-3x3.pages.dev/simulation>
+
+注意点:
+- FastAPI バックエンドは公開していません（デモ用認証 `X-Demo-Identity` の制約上、ローカル専用を維持）。
+- そのため、`/driver` と `/fleet` は自動的に「オフライン表示」（端末内モックデータ）へ切り替わり、保存・記録した内容はページ再読み込みでリセットされます。
+- `/simulation` はもともとバックエンド不要のため、全機能がそのまま動作します。
+
+再デプロイするときは `mobile/` で `npm run export:web` を実行し、`wrangler pages deploy dist --project-name restpilot-v2 --branch main` で `mobile/dist/` を反映します（API トークンは環境変数 `CLOUDFLARE_API_TOKEN` で指定し、リポジトリには含めません）。
+
+---
+
 ## 3. 画面の使い方
 
 ### 3.1 ホーム画面（`/`）

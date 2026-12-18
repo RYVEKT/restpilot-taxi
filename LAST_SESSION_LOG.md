@@ -15,6 +15,7 @@
   - 環境: Python 3.11.9（`.venv` はリポジトリルート）、Node.js v24.19.0 / npm 11.17.0
 - **DB**: `backend/restpilot.db` はクリーンなシード状態（企業=1 ドライバー=2 車両=2 計画=1 休憩記録=1、サンプル計画は `demo-02` のみ）。Git 無視対象。
 - **サーバー**: バックエンド・Web 静的サーバーとも停止済み。
+- **公開 Web デモ（Cloudflare Pages）**: `https://restpilot-v2-3x3.pages.dev/`（プロジェクト名 `restpilot-v2`、`mobile/dist/` を静的配信。バックエンド非公開のため `/driver`・`/fleet` はオフラインモック動作、`/simulation` は全機能動作）。
 - **ドキュメント**: `READMEAI.txt`、`docs/SPEC.md`（2.1）、`docs/how-to-use.md`、`PROBLEMS.md`（P-01〜P-18）、`docs/README.md`、`README.md`、`LAST_SESSION_LOG.md` を更新済み。`docs/restpilot-v2-spec-proposal-poc.pdf` も再生成済み（v2.1・11 ページ、運行シミュレーションとモバイル 13 テストを反映、pypdfium2 で描画確認）。Excel は変更なし。
 - **既知の問題**: `PROBLEMS.md` に P-01〜P-18。P-18（運行シミュレーションの地図・温度・CO2 は合成値で実データや基準に基づかない）を追加、P-11（UI/E2E テストなし）を更新。
 
@@ -29,6 +30,45 @@
 7. **テスト拡充（P-11）**: オフライン実装の単体テスト、画面のコンポーネントテスト、E2E（Playwright 等）をリポジトリ内に追加する。現在の自動テストは計算ロジック 13 件（planner 7 + simulation 6）のみ。
 8. **ドキュメント**: 仕様・提案 PDF は v2.1（2026-12-18 時点、運行シミュレーション反映済み）に更新済み。今後画面や数値を追加したら `make_restpilot_pdf.py` を更新して再生成する。
 9. **今後の変更**: ユーザー承認後にコミットと Push（`ryumakojima` アカウントを使用）。
+
+---
+
+## 2026-12-18 セッション（Cloudflare Pages 静的 Web デモ公開・ドキュメント反映）
+
+### 目的
+
+1. `RYVEKT/restpilot-v2` の Web 版（`mobile/`）を Cloudflare Pages でホスティングしてブラウザからすぐ確認できるようにする。
+2. 公開 URL・オフライン動作仕様・再デプロイ手順を各種ドキュメントへ反映する。
+
+### 実施内容
+
+- `mobile/` で `npm ci` および `npm run export:web`（Node.js v22.24.0）を実行し、`mobile/dist/` を静的ビルド。
+- Cloudflare Pages プロジェクト `restpilot-v2` を作成し、`mobile/dist/` を本番デプロイ（公開 URL: <https://restpilot-v2-3x3.pages.dev/>）。
+- バックエンド（FastAPI）はデモ認証制約（P-05）に従いインターネット非公開を維持し、フロントエンドのオフラインモック＋`/simulation` で動作する構成とした。
+- `README.md`、`docs/how-to-use.md`、`docs/SPEC.md`、`READMEAI.txt`、`LAST_SESSION_LOG.md` に公開 URL・動作仕様・再デプロイ手順を反映。
+
+### 検証コマンドと実結果
+
+- `npm run export:web` → 成功（`mobile/dist/` に 11 ファイルを出力）。
+- `wrangler pages deploy dist --project-name restpilot-v2 --branch main` → 成功。
+- 公開 URL 疎通確認（`curl`）:
+  - `GET https://restpilot-v2-3x3.pages.dev/` → HTTP 200
+  - `GET https://restpilot-v2-3x3.pages.dev/driver?id=demo-01` → HTTP 200
+  - `GET https://restpilot-v2-3x3.pages.dev/fleet` → HTTP 200
+  - `GET https://restpilot-v2-3x3.pages.dev/simulation` → HTTP 200
+
+### 決定事項
+
+- Cloudflare Pages プロジェクト名は `restpilot-v2`、公開 URL は `https://restpilot-v2-3x3.pages.dev/`。
+- API トークン等の認証情報はリポジトリおよびドキュメントには記載しない。
+
+### 変更ファイル
+
+- `README.md`
+- `docs/how-to-use.md`
+- `docs/SPEC.md`
+- `READMEAI.txt`
+- `LAST_SESSION_LOG.md`
 
 ---
 

@@ -103,6 +103,7 @@
 - モバイル Web（開発）: Expo 開発サーバー（既定 `http://localhost:8081`）。静的書き出しは `mobile/dist/`
 - API 接続先（モバイル）: `EXPO_PUBLIC_API_URL` → 未設定なら Expo の `hostUri` から推定 → 既定 `http://127.0.0.1:8000`
 - バックエンドは `backend/` ディレクトリで起動する前提（既定 DB パスが相対パスのため）
+- 公開 Web デモ（Cloudflare Pages）: `https://restpilot-v2-3x3.pages.dev/`（プロジェクト名 `restpilot-v2`）。`mobile/dist/` の静的配信のみで、FastAPI バックエンドは公開しない（`/driver`・`/fleet` はオフラインモック動作、`/simulation` はクライアント完結で動作）
 
 ### 3.3 認証（デモ用）と権限
 

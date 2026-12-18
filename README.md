@@ -30,6 +30,24 @@ restpilot-v2/
 - 配車担当者は PC ブラウザで `/fleet`（同じ Expo アプリの Web 版）を開く想定。
 - バックエンドに接続できないとき、アプリは「オフライン表示」として端末内のモックデータで動作します（保存内容は永続化されません）。
 
+## 公開 Web デモ（Cloudflare Pages）
+
+バックエンドを起動せずにブラウザからすぐ確認できる静的 Web デモを公開しています（プロジェクト名: `restpilot-v2`）。
+
+- **ホーム（ロール選択）**: <https://restpilot-v2-3x3.pages.dev/>
+- **ドライバー画面**: <https://restpilot-v2-3x3.pages.dev/driver?id=demo-01>（`demo-02` も可）
+- **配車ダッシュボード**: <https://restpilot-v2-3x3.pages.dev/fleet>
+- **運行シミュレーション**: <https://restpilot-v2-3x3.pages.dev/simulation>
+
+> **補足**: `mobile/` を `expo export --platform web` で静的ビルドしたフロントエンドのみを配信しています（FastAPI バックエンドはインターネット公開しません）。`/driver` と `/fleet` は自動的に端末内モックデータによる「オフライン表示」で動作し、保存内容は永続化されません。`/simulation` はバックエンド不要のためそのまま全機能が動作します。
+
+再デプロイ手順（`mobile/` で実行、Node.js 22+ および `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` 設定済みの場合）:
+
+```bash
+npm run export:web
+wrangler pages deploy dist --project-name restpilot-v2 --branch main
+```
+
 ## ドキュメント
 
 - **[仕様書（SPEC）](docs/SPEC.md)** — 実装に基づく画面・提案ルール・車両/センサー・プライバシー境界・データモデル・API・テストの仕様（最終更新 2026-12-18）
