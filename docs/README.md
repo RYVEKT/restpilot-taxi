@@ -1,5 +1,7 @@
 # RestPilot v2 ドキュメント
 
+> **公開 Web デモ（Cloudflare Pages）**: <https://restpilot-v2-3x3.pages.dev/>（静的ビルド配信・オフラインモック動作。`/simulation` はバックエンド不要で全機能動作）
+
 - [SPEC.md](./SPEC.md) — 実装に基づく仕様書（画面、休憩提案ルール、車両・センサー連携、運行シミュレーション、プライバシー境界、データモデル、API、オフライン、テスト、既知の問題、将来拡張）
 - [how-to-use.md](./how-to-use.md) — 起動方法、デモアカウント、画面の使い方（運行シミュレーションを含む）、API、車両・センサー連携のモック範囲、トラブルシューティング
 - [vehicle-linked-evolution.md](./vehicle-linked-evolution.md) — 車両（車台）・センサー連携で RestPilot を進化させる構想（できること、データモデル、段階的な進め方、リスク）
