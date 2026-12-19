@@ -24,7 +24,7 @@ import type { SavedPlan } from '@/lib/types';
 import { TripStory } from '@/components/TripStory';
 import { cabinAt } from '@/lib/cabin';
 import { tripScenario } from '@/lib/tripScenario';
-import { checkHealth, useApiMode } from '@/lib/client';
+import { OFFLINE_ONLY, checkHealth, useApiMode } from '@/lib/client';
 import { DEMO_HEALTH_DEVICE } from '@/lib/driverDemo';
 import { publishTrip } from '@/lib/liveTrip';
 import { journeyFrame, journeyLimit, type Leg } from '@/lib/driverJourney';
@@ -60,6 +60,24 @@ export default function DriverScreen() {
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
   const reduceMotionRef = useRef(false);
 
+  const device = useRef<ComponentRef<typeof View>>(null);
+  const [visible, setVisible] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [foreground, setForeground] = useState(true);
+  const automatic = OFFLINE_ONLY && !manual && !reduceMotion;
+  const autoplay = automatic && visible && foreground;
+  const takeOver = () => setManual(true);
+
+  useEffect(() => {
+    const node = device.current;
+    if (!OFFLINE_ONLY || typeof IntersectionObserver === 'undefined' || !(node instanceof Element)) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setVisible(entry.intersectionRatio >= 0.4);
+    }, { threshold: 0.4 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
   const canPlay = plan !== null;
   const frame: JourneyFrame = journeyFrame(activeRec, elapsed, leg);
   const limit = journeyLimit(activeRec, leg);
@@ -73,7 +91,7 @@ export default function DriverScreen() {
     if (canPlay) publishTrip(journeyFrame(activeRec, minute, leg),
       activeRec.estimated_arrival_time, activeRec.stop_name?.split('（')[0] ?? '', record);
   }, [activeRec, canPlay, minute, leg, record]);
-  const running = playing && canPlay && elapsed < limit;
+  const running = (automatic ? autoplay : playing) && canPlay && elapsed < limit;
   const showControls = canPlay;
 
   useEffect(() => {
@@ -91,6 +109,7 @@ export default function DriverScreen() {
     });
     const motion = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     const app = AppState.addEventListener('change', (state) => {
+      setForeground(state === 'active');
       if (state !== 'active') setPlaying(false);
     });
     return () => {
@@ -155,6 +174,7 @@ export default function DriverScreen() {
   }
 
   function goHome() {
+    takeOver();
     restart();
     scroll.current?.scrollTo({ y: 0, animated: !reduceMotion });
   }
@@ -174,7 +194,7 @@ export default function DriverScreen() {
             <BrandMark size={31} />
             <Text style={styles.wordmark}>RestPilot</Text>
           </View>
-          <Pressable testID="role-dispatcher" accessibilityRole="button" onPress={() => { setPlaying(false); router.push('/fleet'); }} style={styles.backButton}>
+          <Pressable testID="role-dispatcher" accessibilityRole="button" onPress={() => { takeOver(); setPlaying(false); router.push('/fleet'); }} style={styles.backButton}>
             <Text style={styles.backText}>運行管理者画面 →</Text>
           </Pressable>
         </View>
@@ -188,7 +208,11 @@ export default function DriverScreen() {
           <Text style={styles.jumpLabel}>睡眠・朝食と休憩場所の選び方を見る ↓</Text>
         </Pressable>}
         <View onLayout={e => { stageY.current = e.nativeEvent.layout.y; }} style={[styles.stage, wide && demo && styles.wide]}>
-        <View style={styles.device}>
+        <View ref={device} style={styles.device}>
+        {OFFLINE_ONLY && !reduceMotion && <Pressable accessibilityRole="button" style={styles.jump} disabled={saving}
+          onPress={() => { setManual(automatic); restart(); }}>
+          <Text style={styles.jumpLabel}>{automatic ? '自動再生中　｜　最初から自分で操作' : '自動再生で最初から見る'}</Text>
+        </Pressable>}
         {showControls ? (
           <View style={styles.controlsWrap}>
             <JourneyControls
@@ -197,9 +221,9 @@ export default function DriverScreen() {
               disabled={saving}
               speed={playbackSpeed}
               onCycleSpeed={cyclePlaybackSpeed}
-              onPlay={playJourney}
+              onPlay={() => { takeOver(); playJourney(); }}
               blocked={blocked}
-              onReset={resetJourney}
+              onReset={() => { takeOver(); resetJourney(); }}
             />
           </View>
         ) : null}
@@ -207,6 +231,9 @@ export default function DriverScreen() {
         <DeviceFrame playback={showControls} testID="driver-device-frame">
           <DriverApp
             key={session}
+            autoplay={autoplay}
+            takeOver={takeOver}
+            replay={restart}
             scenario={demo ? scenario : null}
             frame={frame}
             rec={activeRec}
@@ -225,15 +252,15 @@ export default function DriverScreen() {
         </DeviceFrame>
         </View>
         {demo && <View style={styles.storyWrap} onLayout={e => { storyY.current = e.nativeEvent.layout.y; }}>
-        <TripStory scenario={scenario} setSleep={setSleep} setBreakfast={setBreakfast}
-          locked={canPlay || saving} air={air} reset={() => { restart(); jump(); }} />
+        <TripStory scenario={scenario} setSleep={v => { takeOver(); setSleep(v); }} setBreakfast={v => { takeOver(); setBreakfast(v); }}
+          locked={canPlay || saving} air={air} reset={() => { takeOver(); restart(); jump(); }} />
         {!wide && <Pressable accessibilityRole="button" style={styles.jump} onPress={jump}>
           <Text style={styles.jumpLabel}>ドライバー画面に戻る ↑</Text>
         </Pressable>}
         </View>}
         </View>
 
-        <Pressable accessibilityRole="button" style={styles.jump} onPress={() => { setPlaying(false); router.push('/sensors'); }}>
+        <Pressable accessibilityRole="button" style={styles.jump} onPress={() => { takeOver(); setPlaying(false); router.push('/sensors'); }}>
           <Text style={styles.jumpLabel}>詳細デモ　渋滞や駐車場の空きを変えて試す →</Text>
         </Pressable>
         <Text style={styles.footnote}>

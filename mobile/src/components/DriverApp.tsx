@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffectEvent, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { JourneyFrame } from './DriverJourneyControls';
 import { TripPanel } from './TripPanel';
@@ -43,7 +43,10 @@ function BootStep({ label, detail, state }: { label: string; detail: string; sta
 }
 
 
-export function DriverApp({ scenario, frame, request, rec, plan, onPlan, onAdvance, onFinish, saving, setSaving }: {
+export function DriverApp({ autoplay, takeOver, replay, scenario, frame, request, rec, plan, onPlan, onAdvance, onFinish, saving, setSaving }: {
+  autoplay: boolean;
+  takeOver: () => void;
+  replay: () => void;
   frame: JourneyFrame;
   request: PlanRequest;
   rec: TripRecommendation;
@@ -112,6 +115,21 @@ export function DriverApp({ scenario, frame, request, rec, plan, onPlan, onAdvan
     }
   }
 
+  const next = useEffectEvent(() => {
+    if (stage === 'boarding') setStep(1);
+    else if (!plan) void depart();
+    else if (phase === 'arrived') replay();
+    else void advanceTrip();
+  });
+
+  useEffect(() => {
+    if (!autoplay || !scenario || saving || error || rec.outcome !== 'ok') return;
+    if (stage !== 'boarding' && stage !== 'ready') return;
+    if (plan && !['parked', 'rested', 'arrived'].includes(phase)) return;
+    const timer = setTimeout(() => next(), phase === 'arrived' ? 5000 : 3000);
+    return () => clearTimeout(timer);
+  }, [autoplay, scenario, saving, error, rec.outcome, stage, plan, phase]);
+
   if (stage !== 'ready') {
     const healthState: BootState = healthConnected ? 'done' : 'active';
     const dispatchState: BootState =
@@ -152,7 +170,7 @@ export function DriverApp({ scenario, frame, request, rec, plan, onPlan, onAdvan
                 </>}
               </View>
             </View>
-            <Btn testID="start-shift-button" label="乗務を開始する" onPress={() => setStep(1)} style={{ marginTop: 12 }} />
+            <Btn testID="start-shift-button" label="乗務を開始する" onPress={() => { takeOver(); setStep(1); }} style={{ marginTop: 12 }} />
             <Text style={styles.bootPrivacy}>{DEMO_HEALTH_DEVICE.privacyNote}</Text>
           </>
         ) : (
@@ -235,7 +253,7 @@ export function DriverApp({ scenario, frame, request, rec, plan, onPlan, onAdvan
         {error && <Hint tone="danger">{error}</Hint>}
         <Text style={styles.caption}>休憩地点に着くとデモが自動で止まります。</Text>
         <Btn testID="save-plan-button" label={saving ? '準備中…' : '出発する（デモ）'}
-          disabled={saving || rec.outcome !== 'ok'} onPress={depart} />
+          disabled={saving || rec.outcome !== 'ok'} onPress={() => { takeOver(); void depart(); }} />
       </View>
     );
   }
@@ -263,7 +281,7 @@ export function DriverApp({ scenario, frame, request, rec, plan, onPlan, onAdvan
         {warning && phase !== 'arrived' && <Text style={styles.caution}>休憩後の運転が4時間を超える計画です</Text>}
       </View>
       {phase === 'arrived' ? <Btn label="ホームに戻る" onPress={onFinish} /> :
-        <TripPanel frame={frame} rec={rec} advance={advanceTrip} skipSave={onAdvance} saving={saving} error={error} />}
+        <TripPanel frame={frame} rec={rec} advance={() => { takeOver(); return advanceTrip(); }} skipSave={onAdvance} saving={saving} error={error} />}
     </View>
   );
 }
