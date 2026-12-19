@@ -43,9 +43,11 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
 - 画面:
   - / … 入口 2 つ（ドライバーが見る画面 / 運行管理者が見る画面）。ドライバー01/02 の選択カードと
     運行シミュレーションのカードは置かない
-  - /driver … 1 台の端末モック（DeviceFrame / DriverApp、demo-01 固定）。乗務開始 → ヘルスデバイス接続（モック）
-    → 配車システム（モック）から本日の運行を自動取得 → 休憩地点の自動最適化 → 計画確定 → 記録・履歴。
-    条件の手動編集・手入力記録は折りたたみ内。法定休憩 60 分はデモ用固定値（要確認）。
+  - /driver … 1 台の端末モック（DeviceFrame / DriverApp、demo-01 固定）。端末内スクロールなしの固定レイアウト。
+    乗務開始 → ヘルスデバイス接続（モック）→ 配車システム（モック）から本日の運行を自動取得
+    → 休憩地点の自動最適化（地図はまだ出さない）→ 計画確定 → 確定地図（再生/一時停止・速度 1×/8×/32×・リセットのバーは端末枠の外側上部）
+    → 記録・履歴（ページャー）。条件の手動編集は固定オーバーレイ、手入力記録は折りたたみ。
+    法定休憩 60 分はデモ用固定値（要確認）。「運行プレビュー」「走行デモを再生」等のデモ説明やツアーは端末内に出さない。
     初期の海老名SA（B）・60分は連続運転250分で exception_required、C・90分は215分で compliant、Aは280分で violation
   - /fleet … 運行管理ダッシュボード（PC ブラウザ向け）。ドライバー一覧に demo-01 / demo-02、
     「ライブ運行デモ」ボタンから /simulation へ遷移。同一 SPA セッション内のオフライン操作は反映される
@@ -53,9 +55,11 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
 - 現状: 実験版として動作。PR #1〜#5（UI 刷新・バックエンド/モバイルのモジュール分割・Cloudflare Pages 設定・PDF 軽量化）を rebase で統合済み。
   2026-12-19 に夜間・日付跨ぎモデルと連続運転時間チェックを追加。バックエンド 126 テスト（test_api 77 / test_compliance 11 /
   test_planner 14 / test_traffic 24）・モバイル 37 テスト（planner 13 + simulation 12 + offline 5 + driverDemo 5 + driverJourney 2）合格、
-  `npx eslint src`・型チェック合格、Web エクスポート成功。夜間・compliance の画面確認は今回未再実施（ロジックは自動テストで確認）。
-  静的デモは https://ryumakojima.com/restpilot/ に 2026-12-19 時点のビルドをデプロイ済み（Worker `restpilot-subpath` version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`）。
-  直近のコミットは `d13a3bb`（`origin/main` へ Push 済み）。夜間・compliance の実ブラウザ操作確認は未実施。
+  `npx eslint src`・型チェック合格、Web エクスポート成功。2026-12-19 にドライバー端末 UI を固定非スクロール化し、
+  確定前は地図を出さないフロー・端末枠外上部のコンパクト再生バー（1×/8×/32×）・履歴ページャーへ変更（作業ツリーに未コミット）。
+  ローカル HTTPS 静的版で desktop/laptop/最小幅 300×620 の 3 サイズを Playwright 確認（スクロール・はみ出しなし、コンソールエラー 0）。
+  静的デモは https://ryumakojima.com/restpilot/ に 2026-12-19 時点の旧ビルドをデプロイ済み（Worker `restpilot-subpath` version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`、新 UI は未デプロイ）。
+  直近のコミットは `72eeb18`（ドキュメント、`origin/main` へ Push 済み）。新 UI のコミット・Push・デプロイは未実施（承認待ち）。
   公開は既存ドメイン配下の Worker `restpilot-subpath`（route `ryumakojima.com/restpilot*`）で行っており、DNS 追加は不要。
   旧 Cloudflare Pages プロジェクト（`restpilot-v2`、`https://restpilot-v2.pages.dev`）は前のデプロイとして残っている。
 
@@ -300,10 +304,10 @@ mobile/
     app/driver.tsx      ドライバー画面の薄いラッパー（DeviceFrame + DriverApp、demo-01 固定）
     app/fleet.tsx       運行管理ダッシュボード（PC 向け、幅 820px 以上で 2 カラム、「ライブ運行デモ」リンク）
     app/simulation.tsx  運行シミュレーション画面（ヒーロー、地図、車両、温度/CO2、ログ、サマリー、ルート最適化パネル）
-    components/DriverApp.tsx  端末内インタラクティブ UI（乗務開始→ヘルス接続→配車取得→自動最適化→計画確定→走行デモ→記録・履歴）
-    components/DriverRestMap.tsx 東京〜岐阜羽島ICの模式図・休憩候補・走行トラック（合成データ）
-    components/DriverJourneyControls.tsx 走行デモの再生・一時停止・場面ジャンプ・記録導線
-    components/DriverTour.tsx 主要機能の3ステップツアー
+    components/DriverApp.tsx  端末内 UI（固定非スクロール。乗務開始→自動最適化→計画確定→確定地図→記録・履歴ページャー）
+    components/DriverRestMap.tsx 東京〜岐阜羽島ICの模式図・休憩候補・走行トラック（合成データ。確定後のみ表示）
+    components/DriverJourneyControls.tsx 端末枠外上部のコンパクト再生バー（再生/一時停止・速度 1×/8×/32×・リセット・時刻/進捗）
+    components/DriverTour.tsx 旧ツアー部品（現在は未使用）
     components/DeviceFrame.tsx 端末ベゼル・モックステータスバー枠
     components/VehicleCard.tsx  車両（車台）・センサーカード（旧画面の部品として残存）
     components/RouteStrip.tsx   ルート図（出発→A→B→C→到着、選択地点を強調）

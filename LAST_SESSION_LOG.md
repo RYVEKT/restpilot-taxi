@@ -4,6 +4,50 @@
 
 ---
 
+## 2026-12-19 セッション（ドライバー端末 UI の固定非スクロール化・確定後地図・再生バー）
+
+### 目的
+
+- ドライバー画面（`/driver` の `DeviceFrame` 内）を実際のドライバーが使う画面らしくする。
+  - 端末内でスクロールさせない。
+  - 計画確定前に地図を出さない（おすすめ・条件変更 → 確定 → 確定地図）。
+  - デモ用の「運行プレビュー」「走行デモを再生」キャプションと機能ツアーをやめ、再生／一時停止・早送りをコンパクトな上部バーに統合する。
+  - 既存機能（乗務開始・自動最適化・条件変更・計画確定・センサー実績・手入力実績・履歴・testID）を維持する。
+
+### 実施内容
+
+- `mobile/src/components/DriverJourneyControls.tsx`: 再生バーを刷新。再生／一時停止（`journey-play`）、時刻・フェーズ・進捗（`journey-status`）、速度切替（`journey-speed`、`1×`→`8×`→`32×`）、リセット（`journey-reset`）。旧キャプション・場面ジャンプ・デモ再生ボタンを削除。
+- `mobile/src/components/DriverRestMap.tsx`: `compact` モードを追加し、確定済み画面の高さに合わせて地図を可変サイズ化。見出しを「休憩地点（確定）」に整理。計画確定前の画面では使用しない。
+- `mobile/src/components/DriverApp.tsx`: `ScrollView` と `DriverTour` を撤去し、固定高さの非スクロール画面へ全面書き換え。
+  - 未確定「きょうの運行」: ルート概要・おすすめカード・警告（納期超過・compliance）・理由文・計算式・確定ボタン・条件変更ボタン。地図なし。dirty 時は理由文・計算式を省略して高さを確保し、再計算ボタンを表示。狭幅（幅 360px 未満）では余白・警告・理由 1 件・計算式省略で 300×620 に収める。
+  - 条件変更: `manual-edit-sheet` を固定オーバーレイ化。チップの testID は維持し、ボタンを「この条件で計算」「初期値に戻す」（`reset-auto-button`）の横並びに変更。
+  - 確定後「きょうの運行」: ヘッダー・確定地図・確定カード（`記録へ`、compliance 要約）。再生バーは端末枠の外側上部（キャプションと端末の間）に置き、端末画面内には置かない。再生状態は `/driver` ページ（`app/driver.tsx`）が持ち、`DriverApp` とはコールバックで同期する。再生は 1×=約 60 秒、8×・32×、到着で停止、タブ切替・アプリ非アクティブで一時停止、Reduce Motion 時は自動再生しない。
+  - 「記録」タブ: 長い履歴リストをページャー（`history-prev` / `history-next` / `history-refresh`、`計画 n / m`）へ変更。未記録計画のセンサー記録・折りたたみ手入力フォーム・記録済み表示は維持。
+- 既存の自動テスト対象ロジック（`planner.ts`・`driverJourney.ts`・`offline.ts` 等）は変更なし。モバイルテストは 37 件のまま。
+- ドキュメント更新: `docs/SPEC.md`（2.6、§4.2・§12.1・§13・変更履歴）、`docs/how-to-use.md`（§3.2・ファイル一覧）、`READMEAI.txt`、`PROBLEMS.md`（P-11）、本ファイル。
+
+### 検証結果（2026-12-19）
+
+- `mobile/` で `npx eslint src` → 終了コード 0、`npm.cmd run typecheck` → 合格、`npm.cmd test` → 37 passed。
+- `npm.cmd run export:web` → 成功。
+- ローカル HTTPS 静的配信（`OFFLINE_ONLY`、`serve_restpilot_https.py`）で Playwright（Chrome、`verify-driver-ux3.cjs`）を 3 サイズ実行し **ALL OK**:
+  - `desktop` 1280×800（端末枠 430×688）
+  - `laptop` 1366×700（端末枠 430×620）
+  - `narrow` 320×700（端末枠 300×620）
+  - 確認項目: 乗務開始画面／おすすめ画面／条件変更オーバーレイ／dirty／再計算（A）／replan（確定ボタン無効）／確定後地図／再生バー（端末枠外上部にあり枠内にはない・速度 8× で時刻進行）／記録タブ／手入力フォーム／センサー記録後の各状態で、端末内スクロールなし・枠外はみ出しなし・オーバーレイ内クリップなし・確定前に地図なし・確定後に地図あり・「運行プレビュー」「走行デモを再生」非表示・コンソールエラー 0。最終確認は `verify-driver-ux4.cjs`。
+  - スクリーンショット: `C:\Users\kojim\AppData\Local\Temp\opencode\restpilot-shots\uxfix3-*.png`。
+- 未コミット・未 Push・未デプロイ（コミット／Push／デプロイはユーザーの明示承認待ち）。公開中の `https://ryumakojima.com/restpilot/` は旧 UI のまま。
+
+### 決定事項
+
+- 地図は計画確定後にだけ表示し、確定ボタンは地図の下に隠さない。
+- 再生バーは端末枠の外側上部に置き、端末画面内には置かない。キャプション・デモ再生ボタン・ツアーも端末内に置かない。
+- 計画確定後は「記録」タブへ自動遷移せず、「きょうの運行」内の確定済み画面（地図・再生）に切り替える。記録は「記録へ」で移動する。
+- 履歴は非スクロールのページャー表示にする。
+- 新 UI のコミット・Push・デプロイは承認があるまで行わない。
+
+---
+
 ## 2026-12-19 セッション（改善基準告示の一次情報確認・夜間/日付跨ぎ・連続運転時間チェック）
 
 ### 目的
@@ -101,22 +145,22 @@ npm.cmd run export:web    # -> 成功
 ## 現在の状態（2026-12-19 時点）
 
 - **リポジトリ**: `restpilot-v2`（private: `ryumakojima/restpilot-v2`）
-- **ブランチ / HEAD**: `main`、HEAD `d13a3bb`（`origin/main` と一致、Push 済み）。
+- **ブランチ / HEAD**: `main`、HEAD `72eeb18`（`origin/main` と一致、Push 済み）。ドライバー端末 UI 修正は作業ツリーに未コミット。
 - **動作確認**:
   - バックエンド: `pytest -q` → **126 passed, 1 warning**（test_api 77 / test_compliance 11 / test_planner 14 / test_traffic 24）
   - モバイル: `npx eslint src` → 終了コード 0、`npm run typecheck` 合格、`npm test` → **37 passed**（planner 13 + simulation 12 + offline 5 + driverDemo 5 + driverJourney 2）
   - Web 静的ビルド: `npm run export:web` 成功
-  - 実ブラウザ確認（Playwright）: 夜間・compliance の画面確認は 2026-12-19 には未再実施（ロジックは自動テストで確認）。前回の `verify-driver-demo.cjs` は 2026-12-18 時点の 58 PASS / 0 FAIL。
+  - 実ブラウザ確認（Playwright）: ドライバー端末 UI 修正を 2026-12-19 に `verify-driver-ux3.cjs` で desktop/laptop/narrow（最小 300×620）の 3 サイズ確認し ALL OK（スクロール・はみ出し・コンソールエラーなし）。夜間・compliance 表示の個別画面確認は未再実施（ロジックは自動テストで確認）。
   - 環境: Python 3.11.9（`.venv` はリポジトリルート）、Node.js v24.19.0 / npm 11.17.0
 - **DB**: `backend/restpilot.db` は 2026-12-19 のスキーマで作り直して再シード済み（企業=1 ドライバー=2 車両=2 計画=1 休憩記録=1、サンプル計画は `demo-02` のみ、`demo-02` は compliance=violation）。Git 無視対象。
 - **サーバー**: バックエンド・Web 静的サーバーとも停止済み。
-- **ドキュメント**: `docs/SPEC.md`（2.5）、`docs/regulatory-notes.md`（新規）、`docs/how-to-use.md`、`docs/README.md`、`README.md`、`READMEAI.txt`、`PROBLEMS.md`（P-01〜P-22）を 2026-12-19 時点に更新済み。`docs/restpilot-v2-spec-proposal-poc.pdf` は v2.3・12 ページの前版のまま（2026-12-19 の夜間・compliance は未反映）。Excel は変更なし。
-- **静的デモ**: `https://ryumakojima.com/restpilot/` に 2026-12-19 時点のビルドをデプロイ済み（Worker `restpilot-subpath` version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`、DNS 変更なし）。入口・`/driver`・`/fleet`・`/simulation` が 200、配信バンドルに `exception_required`・`service_date` を含むことを確認。`https://restpilot-v2.pages.dev` は Cloudflare Pages の旧デプロイ。
+- **ドキュメント**: `docs/SPEC.md`（2.6、ドライバー端末 UI 修正を反映）、`docs/regulatory-notes.md`（新規）、`docs/how-to-use.md`、`docs/README.md`、`README.md`、`READMEAI.txt`、`PROBLEMS.md`（P-01〜P-22）を 2026-12-19 時点に更新済み（一部は未コミット）。`docs/restpilot-v2-spec-proposal-poc.pdf` は v2.3・12 ページの前版のまま（2026-12-19 の夜間・compliance・UI 修正は未反映）。Excel は変更なし。
+- **静的デモ**: `https://ryumakojima.com/restpilot/` に 2026-12-19 時点の旧ビルドをデプロイ済み（Worker `restpilot-subpath` version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`、DNS 変更なし）。入口・`/driver`・`/fleet`・`/simulation` が 200、配信バンドルに `exception_required`・`service_date` を含むことを確認。ドライバー端末 UI 修正は未デプロイ。`https://restpilot-v2.pages.dev` は Cloudflare Pages の旧デプロイ。
 - **既知の問題**: `PROBLEMS.md` に P-01〜P-22。P-01/P-02/P-03/P-08 は `RESOLVED`、P-17 は一次情報の一部確認済み・専門家レビュー待ち、P-21（選定機器・補助金）と P-22（タクシー仮眠直後）を追加（要確認）。P-11 のテスト件数を更新（バックエンド 126・モバイル 37）。
 
 ## 未解決事項・次の優先順位
 
-1. **今回の変更のコミット・Push・デプロイ**: 完了（`d13a3bb` を `origin/main` へ Push、Worker `restpilot-subpath` へ 2026-12-19 ビルドをデプロイ済み）。
+1. **ドライバー端末 UI 修正のコミット・Push・デプロイ**: 未実施（作業ツリーに変更あり。ユーザーの明示承認後にコミット・Push・デプロイする）。夜間・compliance 分（`d13a3bb`）とそのドキュメント（`72eeb18`）は Push 済み。
 2. **労務専門家レビュー（P-17）**: 改善基準告示の適用解釈・RestPilot の compliance の位置づけ・430 例外の扱いについて 1 回レビューを受ける。論点は `docs/regulatory-notes.md`。
 3. **タクシー仮眠直後問題（P-22）**: 京王自動車 2609-07 等の事例整理と運転者インタビュー（仮眠前後の確認・休憩可否の阻害要因）。質問項目とログテンプレートは `docs/regulatory-notes.md`。トラックの固定区間休憩計画とは切り分ける。
 4. **過労運転防止選定機器・補助金（P-21）**: 国交省の選定要件と現行機能のギャップ（enstem は認定済み）、補助金要件を整理し、パートナー／事業判断を行う。

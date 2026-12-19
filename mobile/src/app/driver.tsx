@@ -1,20 +1,118 @@
 import { useRouter } from 'expo-router';
-import { useEffect } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  AppState,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DeviceFrame } from '@/components/DeviceFrame';
-import { DriverApp } from '@/components/DriverApp';
+import { DriverApp, type JourneyPlaybackSource } from '@/components/DriverApp';
+import {
+  JourneyControls,
+  PLAYBACK_SPEEDS,
+  type JourneyFrame,
+} from '@/components/DriverJourneyControls';
 import { DemoBanner, Eyebrow, ModeBadge } from '@/components/ui';
 import { checkHealth, useApiMode } from '@/lib/client';
+import { requestFromAssignment } from '@/lib/driverDemo';
+import { journeyFrame } from '@/lib/driverJourney';
+import { recommendPlan } from '@/lib/planner';
 import { colors, fontSize, radius, space } from '@/lib/theme';
+
+type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
 
 export default function DriverScreen() {
   const router = useRouter();
   const mode = useApiMode();
 
+  const initialRec = useMemo(() => recommendPlan(requestFromAssignment()), []);
+  const [journeySource, setJourneySource] = useState<JourneyPlaybackSource | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
+  const reduceMotionRef = useRef(false);
+
+  const activeRec = journeySource?.rec ?? initialRec;
+  const ready = journeySource?.ready ?? false;
+  const saved = journeySource?.saved ?? false;
+  const tripActive = journeySource?.tripActive ?? false;
+  const canPlay = ready && saved && tripActive;
+  const frame: JourneyFrame = journeyFrame(activeRec, elapsed);
+  const running = playing && canPlay && elapsed < frame.total;
+  const showControls = journeySource !== null && ready && saved && tripActive;
+
   useEffect(() => {
     void checkHealth();
   }, []);
+
+  useEffect(() => {
+    reduceMotionRef.current = reduceMotion;
+  }, [reduceMotion]);
+
+  useEffect(() => {
+    let live = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
+      if (live) setReduceMotion(value);
+    });
+    const motion = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    const app = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') setPlaying(false);
+    });
+    return () => {
+      live = false;
+      motion.remove();
+      app.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!running) return;
+    let last = Date.now();
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const delta = Math.min(200, now - last);
+      last = now;
+      setElapsed((value) => Math.min(frame.total, value + (delta / 60000) * frame.total * playbackSpeed));
+    }, 60);
+    return () => clearInterval(timer);
+  }, [running, frame.total, playbackSpeed]);
+
+  const handleJourneySourceChange = useCallback((source: JourneyPlaybackSource | null) => {
+    setJourneySource(source);
+  }, []);
+
+  const resetJourney = useCallback(() => {
+    setElapsed(0);
+    setPlaybackSpeed(1);
+    setPlaying(false);
+  }, []);
+
+  const pauseJourney = useCallback(() => {
+    setPlaying(false);
+  }, []);
+
+  const startJourneyAfterSave = useCallback(() => {
+    setElapsed(0);
+    setPlaybackSpeed(1);
+    setPlaying(!reduceMotionRef.current);
+  }, []);
+
+  function playJourney() {
+    if (!ready || !saved) return;
+    if (elapsed >= frame.total) setElapsed(0);
+    setPlaying(!running);
+  }
+
+  function cyclePlaybackSpeed() {
+    const index = PLAYBACK_SPEEDS.indexOf(playbackSpeed);
+    setPlaybackSpeed(PLAYBACK_SPEEDS[(index + 1) % PLAYBACK_SPEEDS.length]);
+  }
 
   function goHome() {
     if (router.canGoBack()) router.back();
@@ -50,8 +148,32 @@ export default function DriverScreen() {
           </Text>
         </View>
 
+        {showControls ? (
+          <View style={styles.controlsWrap}>
+            <JourneyControls
+              frame={frame}
+              running={running}
+              disabled={!ready || !saved}
+              speed={playbackSpeed}
+              onCycleSpeed={cyclePlaybackSpeed}
+              onPlay={playJourney}
+              onReset={() => {
+                setElapsed(0);
+                setPlaying(false);
+                setPlaybackSpeed(1);
+              }}
+            />
+          </View>
+        ) : null}
+
         <DeviceFrame testID="driver-device-frame">
-          <DriverApp />
+          <DriverApp
+            frame={frame}
+            onJourneySourceChange={handleJourneySourceChange}
+            onJourneyPause={pauseJourney}
+            onJourneyReset={resetJourney}
+            onJourneySaved={startJourneyAfterSave}
+          />
         </DeviceFrame>
 
         <Text style={styles.footnote}>
@@ -93,6 +215,7 @@ const styles = StyleSheet.create({
   backText: { fontSize: fontSize.small, fontWeight: '600', color: colors.sub },
   captionRow: { width: '100%', maxWidth: 430, marginBottom: 4 },
   captionText: { fontSize: 11, color: colors.sub, lineHeight: 16, marginTop: 3 },
+  controlsWrap: { width: '100%', maxWidth: 430, marginBottom: 4 },
   footnote: {
     width: '100%',
     maxWidth: 430,
