@@ -10,7 +10,7 @@ const scenes = [
   ['駿河湾沼津SAで休憩', '9時50分に到着。駐車を確認して「休憩開始」を押すと、60分のタイマーが始まります。'],
   ['目的地まで走行', '10時50分に「休憩終了・再出発」。休憩後の運転は3時間10分で、岐阜羽島ICに14時到着予定です。'],
 ];
-const seconds = 5;
+const seconds = 3.5;
 const ink = '#153d36';
 const Hills = memo(function Hills() {
   return <G>

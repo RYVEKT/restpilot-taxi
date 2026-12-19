@@ -126,7 +126,8 @@ export function DriverApp({ autoplay, takeOver, replay, scenario, frame, request
     if (!autoplay || !scenario || saving || error || rec.outcome !== 'ok') return;
     if (stage !== 'boarding' && stage !== 'ready') return;
     if (plan && !['parked', 'rested', 'arrived'].includes(phase)) return;
-    const timer = setTimeout(() => next(), phase === 'arrived' ? 5000 : 3000);
+    const pauseMs = phase === 'arrived' || phase === 'parked' || phase === 'rested' ? 3000 : 2000;
+    const timer = setTimeout(() => next(), pauseMs);
     return () => clearTimeout(timer);
   }, [autoplay, scenario, saving, error, rec.outcome, stage, plan, phase]);
 

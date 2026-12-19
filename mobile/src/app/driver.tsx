@@ -16,6 +16,7 @@ import { DriverApp } from '@/components/DriverApp';
 import {
   JourneyControls,
   PLAYBACK_SPEEDS,
+  DEFAULT_PLAYBACK_SPEED,
   type JourneyFrame,
 } from '@/components/DriverJourneyControls';
 import { TripIntro } from '@/components/TripIntro';
@@ -57,7 +58,7 @@ export default function DriverScreen() {
   const [elapsed, setElapsed] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
+  const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(DEFAULT_PLAYBACK_SPEED);
   const reduceMotionRef = useRef(false);
 
   const device = useRef<ComponentRef<typeof View>>(null);
@@ -134,7 +135,7 @@ export default function DriverScreen() {
   const resetJourney = useCallback(() => {
     setLeg('outbound');
     setElapsed(0);
-    setPlaybackSpeed(1);
+    setPlaybackSpeed(DEFAULT_PLAYBACK_SPEED);
     setPlaying(false);
   }, []);
 

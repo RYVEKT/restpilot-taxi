@@ -3,7 +3,8 @@ import type { journeyFrame } from '@/lib/driverJourney';
 
 export type JourneyFrame = ReturnType<typeof journeyFrame>;
 
-export const PLAYBACK_SPEEDS = [1, 8, 32] as const;
+export const PLAYBACK_SPEEDS = [1, 4, 8, 32] as const;
+export const DEFAULT_PLAYBACK_SPEED = 4;
 
 export function JourneyControls({
   frame,
