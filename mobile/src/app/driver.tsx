@@ -11,14 +11,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DeviceFrame } from '@/components/DeviceFrame';
-import { DriverApp, type JourneyPlaybackSource } from '@/components/DriverApp';
+import { DriverApp } from '@/components/DriverApp';
 import {
   JourneyControls,
   PLAYBACK_SPEEDS,
   type JourneyFrame,
 } from '@/components/DriverJourneyControls';
-import { DemoBanner, Eyebrow, ModeBadge } from '@/components/ui';
-import { checkHealth, useApiMode } from '@/lib/client';
+import { DemoBanner } from '@/components/ui';
+import type { SavedPlan } from '@/lib/types';
+import { checkHealth } from '@/lib/client';
 import { requestFromAssignment } from '@/lib/driverDemo';
 import { publishTrip } from '@/lib/liveTrip';
 import { journeyFrame, journeyLimit, type Leg } from '@/lib/driverJourney';
@@ -29,10 +30,10 @@ type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
 
 export default function DriverScreen() {
   const router = useRouter();
-  const mode = useApiMode();
-
-  const initialRec = useMemo(() => recommendPlan(requestFromAssignment()), []);
-  const [journeySource, setJourneySource] = useState<JourneyPlaybackSource | null>(null);
+  const request = useMemo(() => requestFromAssignment(), []);
+  const activeRec = useMemo(() => recommendPlan(request), [request]);
+  const [plan, setPlan] = useState<SavedPlan | null>(null);
+  const [saving, setSaving] = useState(false);
   const [leg, setLeg] = useState<Leg>('outbound');
   const [elapsed, setElapsed] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -40,22 +41,20 @@ export default function DriverScreen() {
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
   const reduceMotionRef = useRef(false);
 
-  const activeRec = journeySource?.rec ?? initialRec;
-  const ready = journeySource?.ready ?? false;
-  const saved = journeySource?.saved ?? false;
-  const tripActive = journeySource?.tripActive ?? false;
-  const canPlay = ready && saved && tripActive;
+  const canPlay = plan !== null;
   const frame: JourneyFrame = journeyFrame(activeRec, elapsed, leg);
   const limit = journeyLimit(activeRec, leg);
   const blocked = leg !== 'inbound' && elapsed >= limit;
   const minute = Math.floor(elapsed);
-  const record = journeySource?.record ?? '未記録';
+  const record = plan?.rest_record && leg === 'inbound'
+    ? plan.rest_record.actual_start_time + '〜' + plan.rest_record.actual_end_time
+    : '未記録';
   useEffect(() => {
     if (canPlay) publishTrip(journeyFrame(activeRec, minute, leg),
       activeRec.estimated_arrival_time, activeRec.stop_name?.split('（')[0] ?? '', record);
   }, [activeRec, canPlay, minute, leg, record]);
   const running = playing && canPlay && elapsed < limit;
-  const showControls = journeySource !== null && ready && saved && tripActive;
+  const showControls = canPlay;
 
   useEffect(() => {
     void checkHealth();
@@ -93,10 +92,6 @@ export default function DriverScreen() {
     return () => clearInterval(timer);
   }, [running, frame.total, playbackSpeed, limit]);
 
-  const handleJourneySourceChange = useCallback((source: JourneyPlaybackSource | null) => {
-    setJourneySource(source);
-  }, []);
-
   const resetJourney = useCallback(() => {
     setLeg('outbound');
     setElapsed(0);
@@ -104,19 +99,13 @@ export default function DriverScreen() {
     setPlaying(false);
   }, []);
 
-  const pauseJourney = useCallback(() => {
-    setPlaying(false);
-  }, []);
-
-  const startJourneyAfterSave = useCallback(() => {
-    setLeg('outbound');
-    setElapsed(0);
-    setPlaybackSpeed(1);
-    setPlaying(!reduceMotionRef.current);
-  }, []);
+  function handlePlan(saved: SavedPlan) {
+    if (!plan) setPlaying(!reduceMotionRef.current);
+    setPlan(saved);
+  }
 
   function playJourney() {
-    if (!ready || !saved) return;
+    if (!canPlay || saving) return;
     if (blocked) return;
     if (elapsed >= frame.total) {
       setLeg('outbound');
@@ -131,8 +120,7 @@ export default function DriverScreen() {
   }
 
   function goHome() {
-    if (router.canGoBack()) router.back();
-    else router.replace('/');
+    router.replace('/');
   }
 
   return (
@@ -153,23 +141,16 @@ export default function DriverScreen() {
           </Pressable>
           <View style={styles.topRight}>
             <DemoBanner />
-            <ModeBadge mode={mode} />
+
           </View>
         </View>
-
-        {!showControls && <View style={styles.captionRow}>
-          <Eyebrow>DRIVER DEVICE</Eyebrow>
-          <Text style={styles.captionText}>
-            休憩地点で自動停止します。端末内のボタンで休憩を開始・終了してください。
-          </Text>
-        </View>}
 
         {showControls ? (
           <View style={styles.controlsWrap}>
             <JourneyControls
               frame={frame}
               running={running}
-              disabled={!ready || !saved}
+              disabled={saving}
               speed={playbackSpeed}
               onCycleSpeed={cyclePlaybackSpeed}
               onPlay={playJourney}
@@ -182,23 +163,23 @@ export default function DriverScreen() {
         <DeviceFrame playback={showControls} testID="driver-device-frame">
           <DriverApp
             frame={frame}
+            rec={activeRec}
+            request={request}
+            plan={plan}
+            onPlan={handlePlan}
+            saving={saving}
+            setSaving={setSaving}
+            onFinish={goHome}
             onAdvance={() => {
               if (!blocked) return;
               setLeg(leg === 'outbound' ? 'break' : 'inbound');
               setPlaying(!reduceMotionRef.current);
             }}
-            onJourneySourceChange={handleJourneySourceChange}
-            onJourneyPause={pauseJourney}
-            onJourneyReset={resetJourney}
-            onJourneySaved={startJourneyAfterSave}
           />
         </DeviceFrame>
 
-        <Pressable accessibilityRole="button" style={styles.backButton} onPress={() => router.push('/sensors')}>
-          <Text style={styles.backText}>車載センサーの詳細デモを見る</Text>
-        </Pressable>
         <Text style={styles.footnote}>
-          表示しているデータはすべて合成データです。実際の交通情報・駐車場の満空・法令の判断には使えません。
+          地図・時間・温度・CO₂はデモ用の数値です。実際の運行判断には使えません。
         </Text>
       </ScrollView>
     </SafeAreaView>
@@ -234,8 +215,6 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   backText: { fontSize: fontSize.small, fontWeight: '600', color: colors.sub },
-  captionRow: { width: '100%', maxWidth: 430, marginBottom: 4 },
-  captionText: { fontSize: 11, color: colors.sub, lineHeight: 16, marginTop: 3 },
   controlsWrap: { width: '100%', maxWidth: 430, marginBottom: 4 },
   footnote: {
     width: '100%',

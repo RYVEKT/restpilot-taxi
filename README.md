@@ -1,4 +1,4 @@
-> 最新デモ: https://ryumakojima.com/restpilot/ （DNS追加不要）。ドライバーで乗務開始すると東京〜岐阜羽島ICの休憩マップを表示します。
+> [最新版のデモ](https://restpilot-v2-3x3.pages.dev/)
 
 # RestPilot v2（実験版）
 
@@ -32,16 +32,11 @@ restpilot-v2/
 - 配車担当者は PC ブラウザで `/fleet`（同じ Expo アプリの Web 版）を開く想定。
 - バックエンドに接続できないとき、アプリは「オフライン表示」として端末内のモックデータで動作します（保存内容は永続化されません）。
 
-## 公開 Web デモ（既存ドメインの `/restpilot`）
+## 公開 Web デモ
 
-バックエンドを起動せずにブラウザからすぐ確認できる静的 Web デモを、既存ドメイン配下の Worker（`restpilot-subpath`）で公開しています（DNS 追加不要。バックエンドは公開しません）。
+[ドライバー](https://restpilot-v2-3x3.pages.dev/driver) ・ [運行管理者](https://restpilot-v2-3x3.pages.dev/fleet) ・ [詳細デモ](https://restpilot-v2-3x3.pages.dev/sensors)
 
-- **ホーム（ロール選択）**: <https://ryumakojima.com/restpilot/>
-- **ドライバー画面**: <https://ryumakojima.com/restpilot/driver>（1 台の端末モック、`demo-01` 固定）
-- **配車ダッシュボード**: <https://ryumakojima.com/restpilot/fleet>
-- **ライブ運行一覧**: <https://ryumakojima.com/restpilot/simulation>
-
-> **補足**: `mobile/` を `npm run export:subpath` でビルドしたフロントエンドのみを配信しています。`/driver` と `/fleet` は自動的に端末内モックデータによる「オフライン表示」で動作し、保存内容は永続化されません。`/simulation` はバックエンド不要のためそのまま全機能が動作します。旧 Cloudflare Pages プロジェクト（`restpilot-v2`、`restpilot-v2.pages.dev`）は前のデプロイとして残っていますが、現在の公開先は上記です。
+Pages は main の更新時に自動配信します。別配信先の ryumakojima.com/restpilot は Worker 権限のある認証情報で GitHub Actions の deploy_worker を選択するか、以下の手順で更新します。
 
 再デプロイ手順（`mobile/` で実行、Cloudflare にログイン済みの場合）:
 
@@ -91,10 +86,10 @@ npm.cmd run web        # PC ブラウザで Web 版を確認
 - 実機の Expo Go から使う場合は、PC とスマホを同じ Wi-Fi に接続し、`EXPO_PUBLIC_API_URL` で PC の IP を指定してください（例: `$env:EXPO_PUBLIC_API_URL="http://192.168.1.10:8000"`）。未指定時は Expo の開発サーバーのホストから自動推定し、だめなら `http://127.0.0.1:8000` を使います。
 - Web 版を静的ビルドする場合: `npm.cmd run export:web`（`mobile/dist/` に出力）
 - 検証は `npm run typecheck`、`npm run lint`、`npm test`。
-- `/driver` で計画を確定。休憩地点で「駐車を確認して休憩開始」を押し、タイマー終了後に「休憩終了・再出発」を押すと岐阜羽島ICまで進みます。
+- `/driver` で配車内容を確認して出発。休憩地点で「駐車を確認して休憩開始」を押し、タイマー終了後に「休憩終了・再出発」を押すと休憩実績を保存し、岐阜羽島ICまで進みます。
 - `/fleet` と `/simulation` は運行一覧とライブ表示。同一ブラウザでのデモ運行は最終更新から1時間まで表示します。オフラインではサンプル便2台も表示します。
 - `/sensors` は独立した車載センサー詳細デモです。
-- ドライバー端末デモの初期値: 配車システム（モック）から運行番号 `RP-204`・東京営業所（デモ）→岐阜羽島IC（デモ）・出発 08:00・納品期限 15:00・大型ウイングトラック（`品川 100 あ 12-34`）・法定休憩 60 分（デモ用固定値・要確認）を自動取得。駐車場 A 空きあり / B 空きあり / C 空き不明・渋滞遅れなしで自動最適化し、海老名SA（下り・デモ） 08:50〜09:50・到着予定 14:00 を提案。この場合、休憩後の連続運転は 250 分で 4 時間を超えるため `exception_required` の警告を表示します（C・90 分なら 215 分で 4 時間以内）。条件の手動編集は折りたたみ内に残しています。
+- ドライバー端末デモの初期値: 配車システム（モック）から運行番号 `RP-204`・東京営業所（デモ）→岐阜羽島IC（デモ）・出発 08:00・納品期限 15:00・大型ウイングトラック（`品川 100 あ 12-34`）・法定休憩 60 分（デモ用固定値・要確認）を自動取得。駐車場 A 空きあり / B 空きあり / C 空き不明・渋滞遅れなしで自動最適化し、海老名SA（下り・デモ） 08:50〜09:50・到着予定 14:00 を提案。この場合、休憩後の連続運転は 250 分で 4 時間を超えるため `exception_required` の警告を表示します（C・90 分なら 215 分で 4 時間以内）。条件を変更する場合はホームの詳細デモを使用してください。
 
 ## 環境変数
 

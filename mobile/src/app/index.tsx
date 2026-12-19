@@ -1,16 +1,12 @@
 import { useRouter } from 'expo-router';
-import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon, type IconName } from '@/components/Icons';
 import {
   BrandMark,
-  Card,
   DemoBanner,
   Eyebrow,
-  ModeBadge,
   Screen,
 } from '@/components/ui';
-import { checkHealth, useApiMode } from '@/lib/client';
 import { colors, elevation, fontSize, radius, space, touchTarget } from '@/lib/theme';
 
 function RoleCard({
@@ -63,12 +59,6 @@ function RoleCard({
 
 export default function HomeScreen() {
   const router = useRouter();
-  const mode = useApiMode();
-
-  useEffect(() => {
-    void checkHealth();
-  }, []);
-
   return (
     <Screen width={660}>
       <View style={styles.brandRow}>
@@ -82,14 +72,8 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.heroBlock}>
-        <Eyebrow>2つの画面を、デモで確認</Eyebrow>
-        <Text style={styles.hero}>
-          現場で使う画面を、{'\n'}そのまま確認する。
-        </Text>
-        <Text style={styles.lead}>
-          ドライバーは端末で乗務開始から目的地への到着まで。運行管理者は配車と車両の状況を画面で確認します。
-          表示しているデータはすべて合成データです。
-        </Text>
+        <Eyebrow>東京営業所 → 岐阜羽島IC</Eyebrow>
+        <Text style={styles.hero}>どちらの画面を開きますか？</Text>
       </View>
 
       <View style={styles.roles}>
@@ -97,7 +81,7 @@ export default function HomeScreen() {
           index="01"
           icon="user"
           testID="role-driver"
-          title="ドライバーが見る画面"
+          title="ドライバー"
           caption="休憩計画・車内環境・休憩後のルートを確認"
           onPress={() => router.push('/driver')}
         />
@@ -106,7 +90,7 @@ export default function HomeScreen() {
           icon="dashboard"
           tone="info"
           testID="role-dispatcher"
-          title="運行管理者が見る画面"
+          title="運行管理者"
           caption="全車の現在地・休憩状況・到着予定を一覧で確認"
           onPress={() => router.push('/fleet')}
         />
@@ -116,19 +100,9 @@ export default function HomeScreen() {
         同じブラウザの別タブで両画面を開くと、ドライバー 01 の進行状況が管理画面に反映されます。
       </Text>
 
-      <Card tone="low" style={styles.statusCard}>
-        <View style={styles.statusHeader}>
-          <Eyebrow>バックエンド</Eyebrow>
-          <ModeBadge mode={mode} />
-        </View>
-        <Text style={styles.statusNote}>
-          {mode === 'api'
-            ? 'ローカルの FastAPI に接続しています。'
-            : mode === 'offline'
-              ? 'APIに接続できないため、端末内のモックで動作しています。'
-              : '接続を確認しています…'}
-        </Text>
-      </Card>
+      <Pressable accessibilityRole="button" style={styles.lab} onPress={() => router.push('/sensors')}>
+        <Text style={styles.labLabel}>詳細デモ　渋滞や駐車場の空きを変えて試す →</Text>
+      </Pressable>
 
       <Text style={styles.footnote}>
         眠気があるときは、予定にかかわらず安全を確保して速やかに休憩してください。
@@ -270,20 +244,8 @@ const styles = StyleSheet.create({
   featureLabel: { fontSize: fontSize.small, fontWeight: '800', color: colors.ink },
   featureDetail: { fontSize: fontSize.caption, color: colors.sub, lineHeight: 18 },
 
-  statusCard: {
-    marginTop: space.md,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  statusHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  statusNote: { fontSize: fontSize.small, color: colors.sub, lineHeight: 21 },
-
+  lab: { paddingVertical: 14 },
+  labLabel: { color: colors.accent, fontSize: 14, fontWeight: '700' },
   footnote: {
     fontSize: fontSize.caption,
     color: colors.faint,
