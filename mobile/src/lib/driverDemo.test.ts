@@ -1,3 +1,5 @@
+import { sampleStops, tripScenario } from './tripScenario';
+import { beginScenario, localRecordRest, resetOfflineStore } from './offline';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -121,4 +123,35 @@ test('request comparison and saved-plan matching detect changes', () => {
   assert.equal(planMatchesRecommendation({ ...plan, service_date: '2026-12-18' }, rec), false);
   assert.equal(planMatchesRecommendation(null, rec), false);
   assert.equal(parkingStatusLabel('uncertain'), '空き不明');
+});
+
+
+
+test('the demo responds to sleep and breakfast and never assumes an exception', () => {
+  const normal = tripScenario(400, '07:00');
+  assert.equal(normal.window, '10:00〜10:30');
+  assert.equal(normal.rec.stop_name, '駿河湾沼津SA');
+  assert.equal(normal.rec.rest_start_time, '09:50');
+  assert.equal(normal.rec.rest_end_time, '10:50');
+  assert.equal(normal.rec.compliance?.status, 'compliant');
+  assert.equal(normal.options[0].reason, '運転4時間超');
+  assert.equal(normal.options[3].reason, '満車');
+  assert.equal(tripScenario(340, '07:00').chosen?.id, 'C');
+  assert.equal(tripScenario(400, '06:30').chosen?.id, 'C');
+  assert.equal(tripScenario(340, '06:30').rec.outcome, 'replan');
+  assert.equal(tripScenario(400, '07:00', sampleStops.map(s => ({...s, spaces: 0}))).chosen, undefined);
+  assert.equal(tripScenario(400, '07:00', sampleStops.map(s => ({...s, incidents: s.id === 'C' ? 0 : 2}))).chosen?.id, 'C');
+});
+
+test('replaying a different scenario does not collide with the previous synthetic break', () => {
+  resetOfflineStore();
+  for (const sleep of [400, 340]) {
+    const plan = beginScenario('demo-01', tripScenario(sleep, '07:00').rec);
+    const saved = localRecordRest('demo-01', {
+      plan_id: plan.id, parked_confirmed: true, parking_feedback: 'available',
+      actual_start_time: plan.rest_start_time, actual_end_time: plan.rest_end_time,
+    });
+    assert.equal(saved.rest_record?.rest_minutes, 60);
+  }
+  resetOfflineStore();
 });

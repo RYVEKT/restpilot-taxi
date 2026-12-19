@@ -9,7 +9,9 @@ import { DEMO_ASSIGNMENT, DEMO_DRIVER_ID, DEMO_HEALTH_DEVICE } from '@/lib/drive
 import { formatDuration } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { colors, fontSize, radius } from '@/lib/theme';
-import type { PlanRequest, Recommendation, SavedPlan } from '@/lib/types';
+import type { Scenario, TripRecommendation } from '@/lib/tripScenario';
+import { beginScenario, localRecordRest } from '@/lib/offline';
+import type { PlanRequest, SavedPlan } from '@/lib/types';
 
 const stages = ['boarding', 'health', 'dispatch', 'optimizing', 'ready'] as const;
 type BootState = 'pending' | 'active' | 'done';
@@ -41,10 +43,11 @@ function BootStep({ label, detail, state }: { label: string; detail: string; sta
 }
 
 
-export function DriverApp({ frame, request, rec, plan, onPlan, onAdvance, onFinish, saving, setSaving }: {
+export function DriverApp({ scenario, frame, request, rec, plan, onPlan, onAdvance, onFinish, saving, setSaving }: {
   frame: JourneyFrame;
   request: PlanRequest;
-  rec: Recommendation;
+  rec: TripRecommendation;
+  scenario: Scenario | null;
   plan: SavedPlan | null;
   onPlan: (saved: SavedPlan) => void;
   onAdvance: () => void;
@@ -74,7 +77,7 @@ export function DriverApp({ frame, request, rec, plan, onPlan, onAdvance, onFini
     setSaving(true);
     setError(null);
     try {
-      onPlan(await savePlan(DEMO_DRIVER_ID, request));
+      onPlan(scenario ? beginScenario(DEMO_DRIVER_ID, rec) : await savePlan(DEMO_DRIVER_ID, request));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -92,7 +95,8 @@ export function DriverApp({ frame, request, rec, plan, onPlan, onAdvance, onFini
     setSaving(true);
     setError(null);
     try {
-      onPlan(await recordRest(DEMO_DRIVER_ID, {
+      const saveRest = scenario ? localRecordRest : recordRest;
+      onPlan(await saveRest(DEMO_DRIVER_ID, {
         plan_id: plan.id,
         parked_confirmed: true,
         actual_start_time: plan.rest_start_time,
@@ -130,12 +134,22 @@ export function DriverApp({ frame, request, rec, plan, onPlan, onAdvance, onFini
               <Eyebrow>きょうの運行</Eyebrow>
               <Text style={styles.bootTitle}>東京営業所 → 岐阜羽島IC</Text>
               <Text style={styles.bootLead}>
-                配車情報を読み込み、途中で休憩する場所と時間を提案します。
+                今日はどこで休む？　出発前に、運行に合わせた休憩プランを確認しましょう。
               </Text>
               <View style={styles.bootList}>
+                {scenario ? <>
+                  <BootStep state="done" label={'昨夜の睡眠　' + formatDuration(scenario.sleep)} detail="ウェアラブルから取得したサンプル" />
+                  <BootStep state="done" label={'朝食　' + scenario.breakfast} detail="今朝の食事時刻" />
+                  <View style={styles.stop}>
+                    <Text style={styles.label}>眠気の予測例　{scenario.window}</Text>
+                    <Text style={styles.preview}>{scenario.chosen ? scenario.chosen.clock + '　' + stop : '配車を見直してください'}</Text>
+                    <Text style={styles.label}>デモ用の予測です。運転判断には使えません。</Text>
+                  </View>
+                </> : <>
                 <BootStep state="pending" label="ヘルスデバイスと接続" detail="睡眠・体調はこの端末内だけで扱います" />
                 <BootStep state="pending" label="配車システムから運行を取得" detail="出発時刻・納品期限・車両を確認します" />
                 <BootStep state="pending" label="休憩場所を自動で選ぶ" detail="渋滞と駐車場の空き状況から提案" />
+                </>}
               </View>
             </View>
             <Btn testID="start-shift-button" label="乗務を開始する" onPress={() => setStep(1)} style={{ marginTop: 12 }} />
@@ -179,6 +193,16 @@ export function DriverApp({ frame, request, rec, plan, onPlan, onAdvance, onFini
   }
 
 
+  if (!plan && rec.outcome === 'replan') {
+    return <View style={styles.screen}>
+      <Text style={styles.title}>休憩場所が見つかりません</Text>
+      <Text style={styles.warning}>{rec.message}</Text>
+      <Text style={styles.place}>眠気の予測例　{scenario?.window}</Text>
+      <Text style={styles.label}>デモの睡眠時間や朝食時刻を切り替えると、別の運行例を確認できます。</Text>
+      <Btn label="ホームに戻る" onPress={onFinish} />
+    </View>;
+  }
+
   if (!plan) {
     return (
       <View style={styles.screen}>
@@ -195,6 +219,7 @@ export function DriverApp({ frame, request, rec, plan, onPlan, onAdvance, onFini
             <Text style={styles.label}>出発から {rec.stop_minutes_from_start} 分後</Text>
             <Text style={styles.stopName}>{stop}で {rec.rest_minutes} 分休憩</Text>
             <Text style={styles.place}>{rec.rest_start_time} 〜 {rec.rest_end_time}</Text>
+            {scenario && <Text style={styles.label}>眠気の予測例　{scenario.window}</Text>}
           </View>
           <View style={styles.row}>
             <Text style={styles.time}>{rec.estimated_arrival_time}</Text>
@@ -253,6 +278,7 @@ const styles = StyleSheet.create({
   place: { color: colors.ink, fontWeight: '700', fontSize: 15 },
   label: { color: colors.sub, fontSize: 13, lineHeight: 20 },
   stop: { backgroundColor: colors.accentSoft, padding: 14, borderRadius: radius.md, gap: 4 },
+  preview: { fontSize: 16, color: colors.accentOnSoft, fontWeight: '800' },
   stopName: { color: colors.accentOnSoft, fontWeight: '800', fontSize: 21 },
   warning: { backgroundColor: colors.warnSoft, color: colors.warn, padding: 12, borderRadius: radius.md, fontSize: 14, lineHeight: 21 },
   caption: { fontSize: 12, color: colors.sub, textAlign: 'center' },
@@ -264,7 +290,7 @@ const styles = StyleSheet.create({
   bootBrandSub: { fontSize: 10, fontWeight: '600', color: colors.faint },
   bootCenter: { flex: 1, justifyContent: 'center' },
   bootTitle: {
-    fontSize: 23,
+    fontSize: 21,
     fontWeight: '800',
     color: colors.ink,
     lineHeight: 31,

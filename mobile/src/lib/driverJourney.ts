@@ -1,10 +1,10 @@
 import { FREE_FLOW_MINUTES, formatClock, parseClock } from './planner';
-import type { Recommendation } from './types';
+import type { TripRecommendation as Recommendation } from './tripScenario';
 
 export const JOURNEY_POINTS = [
   { minute: 0, x: 310, y: 65 }, { minute: 20, x: 285, y: 113 },
   { minute: 50, x: 245, y: 170 }, { minute: 85, x: 192, y: 213 },
-  { minute: 150, x: 157, y: 260 }, { minute: 210, x: 108, y: 275 },
+  { minute: 110, x: 179, y: 231 }, { minute: 150, x: 157, y: 260 }, { minute: 210, x: 108, y: 275 },
   { minute: 270, x: 62, y: 238 }, { minute: 300, x: 40, y: 188 },
 ];
 

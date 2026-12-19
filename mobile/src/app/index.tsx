@@ -73,7 +73,8 @@ export default function HomeScreen() {
 
       <View style={styles.heroBlock}>
         <Eyebrow>東京営業所 → 岐阜羽島IC</Eyebrow>
-        <Text style={styles.hero}>どちらの画面を開きますか？</Text>
+        <Text style={styles.hero}>眠くなる前に、どこで休む？</Text>
+        <Text style={styles.lead}>ウェアラブルの睡眠データと朝食時刻から、眠気が出そうな時間帯を予測。運転時間、駐車場の空き、周辺の事故件数を比べて休憩場所を提案するデモです。</Text>
       </View>
 
       <View style={styles.roles}>
@@ -82,7 +83,7 @@ export default function HomeScreen() {
           icon="user"
           testID="role-driver"
           title="ドライバー"
-          caption="休憩計画・車内環境・休憩後のルートを確認"
+          caption="睡眠や朝食時刻を変えて、提案の違いを体験"
           onPress={() => router.push('/driver')}
         />
         <RoleCard

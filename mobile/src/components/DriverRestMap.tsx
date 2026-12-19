@@ -69,7 +69,7 @@ export function DriverRestMap({
           height="100%"
           viewBox="0 0 340 350"
           preserveAspectRatio="xMidYMid meet"
-          accessibilityLabel={`東京から岐阜羽島ICへの模式図。${stop?.name ?? '未選定'}で休憩。道路形状・所要時間・空き状況はデモです。`}
+          accessibilityLabel={`東京から岐阜羽島ICへの模式図。${selectedStop === 'D' ? '駿河湾沼津SA' : stop?.name ?? '未選定'}で休憩。道路形状・所要時間・空き状況はデモです。`}
         >
           <Rect width={340} height={350} fill="#edf3ec" />
           <Path d="M340 170 Q310 210 275 240 Q235 230 225 282 Q180 280 170 320 L90 350 H340Z" fill="#dcecf4" />
@@ -81,7 +81,9 @@ export function DriverRestMap({
           {journey ? <Path d={journey.path} stroke="#087e60" strokeWidth={6} fill="none" strokeLinejoin="round" /> : null}
           <SvgText x={204} y={68} fontSize={15} fontWeight="700" fill="#213e35">東京</SvgText>
           <Circle cx={310} cy={65} r={7} fill="#213e35" />
+          {selectedStop === 'D' && <ViewMarker x={179} y={231} selected label="駿河湾沼津SA" />}
           {STOPS.map((item) => {
+            if (selectedStop === 'D' && item.id === 'C') return null;
             const point = POINTS[item.id];
             const selected = item.id === selectedStop;
             return <ViewMarker key={item.id} x={point.x} y={point.y} selected={selected} label={item.name.split('（')[0]} />;

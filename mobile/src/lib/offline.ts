@@ -1,3 +1,4 @@
+import type { TripRecommendation } from './tripScenario';
 import { ApiError } from './errors';
 import {
   FREE_FLOW_MINUTES,
@@ -183,7 +184,18 @@ function createSeedPlan(): SavedPlan {
   };
 }
 
+// Only replace the previous synthetic run, never API plans or manual history.
+let previousScenarioId: number | undefined;
+
+export function beginScenario(identity: DriverId, rec: TripRecommendation): SavedPlan {
+  const next = localSaveRecommendation(identity, rec);
+  plans = plans.filter(item => item.id !== previousScenarioId || item.driver_id !== identity);
+  previousScenarioId = next.id;
+  return next;
+}
+
 export function resetOfflineStore(): void {
+  previousScenarioId = undefined;
   nextPlanId = 1;
   nextRestId = 1;
   plans = [createSeedPlan()];
@@ -243,7 +255,10 @@ export function localVehicle(identity: DriverId): VehicleInfo {
 }
 
 export function localSavePlan(identity: DriverId, req: PlanRequest): SavedPlan {
-  const rec = recommendPlan(req);
+  return localSaveRecommendation(identity, recommendPlan(req));
+}
+
+function localSaveRecommendation(identity: DriverId, rec: TripRecommendation): SavedPlan {
   if (
     rec.outcome !== 'ok' ||
     !rec.selected_stop ||

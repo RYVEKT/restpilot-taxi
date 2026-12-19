@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   AppState,
@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DeviceFrame } from '@/components/DeviceFrame';
@@ -19,8 +20,11 @@ import {
 } from '@/components/DriverJourneyControls';
 import { DemoBanner } from '@/components/ui';
 import type { SavedPlan } from '@/lib/types';
-import { checkHealth } from '@/lib/client';
-import { requestFromAssignment } from '@/lib/driverDemo';
+import { TripStory } from '@/components/TripStory';
+import { cabinAt } from '@/lib/cabin';
+import { tripScenario } from '@/lib/tripScenario';
+import { checkHealth, useApiMode } from '@/lib/client';
+import { DEMO_HEALTH_DEVICE } from '@/lib/driverDemo';
 import { publishTrip } from '@/lib/liveTrip';
 import { journeyFrame, journeyLimit, type Leg } from '@/lib/driverJourney';
 import { recommendPlan } from '@/lib/planner';
@@ -30,8 +34,19 @@ type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
 
 export default function DriverScreen() {
   const router = useRouter();
-  const request = useMemo(() => requestFromAssignment(), []);
-  const activeRec = useMemo(() => recommendPlan(request), [request]);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const storyY = useRef(0);
+  const wide = useWindowDimensions().width >= 940;
+  const api = useApiMode();
+  const [sleep, setSleep] = useState<number>(DEMO_HEALTH_DEVICE.sleepMinutes);
+  const [breakfast, setBreakfast] = useState('07:00');
+  const [session, setSession] = useState(0);
+  const scenario = useMemo(() => tripScenario(sleep, breakfast), [sleep, breakfast]);
+  const { request } = scenario;
+  // Configured API clients keep the server planner. The public demo stays on-device.
+  const [localSession, setLocalSession] = useState<boolean | null>(null);
+  const demo = localSession ?? api !== 'api';
+  const activeRec = useMemo(() => demo ? scenario.rec : recommendPlan(request), [demo, scenario, request]);
   const [plan, setPlan] = useState<SavedPlan | null>(null);
   const [saving, setSaving] = useState(false);
   const [leg, setLeg] = useState<Leg>('outbound');
@@ -46,6 +61,7 @@ export default function DriverScreen() {
   const limit = journeyLimit(activeRec, leg);
   const blocked = leg !== 'inbound' && elapsed >= limit;
   const minute = Math.floor(elapsed);
+  const air = useMemo(() => cabinAt(journeyFrame(activeRec, minute, leg)), [activeRec, minute, leg]);
   const record = plan?.rest_record && leg === 'inbound'
     ? plan.rest_record.actual_start_time + '〜' + plan.rest_record.actual_end_time
     : '未記録';
@@ -100,7 +116,10 @@ export default function DriverScreen() {
   }, []);
 
   function handlePlan(saved: SavedPlan) {
-    if (!plan) setPlaying(!reduceMotionRef.current);
+    if (!plan) {
+      setLocalSession(demo);
+      setPlaying(!reduceMotionRef.current);
+    }
     setPlan(saved);
   }
 
@@ -126,6 +145,7 @@ export default function DriverScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView
+        ref={scroll}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -140,11 +160,20 @@ export default function DriverScreen() {
             <Text style={styles.backText}>← ホーム</Text>
           </Pressable>
           <View style={styles.topRight}>
+            <Pressable accessibilityRole="button" onPress={() => { setPlaying(false); router.push('/fleet'); }} style={styles.backButton}>
+              <Text style={styles.backText}>運行管理者画面 →</Text>
+            </Pressable>
             <DemoBanner />
 
           </View>
         </View>
 
+        {!wide && demo && <Pressable accessibilityRole="button" style={styles.jump}
+          onPress={() => scroll.current?.scrollTo({ y: storyY.current, animated: !reduceMotion })}>
+          <Text style={styles.jumpLabel}>睡眠・朝食と休憩場所の選び方を見る ↓</Text>
+        </Pressable>}
+        <View style={[styles.stage, wide && demo && styles.wide]}>
+        <View style={styles.device}>
         {showControls ? (
           <View style={styles.controlsWrap}>
             <JourneyControls
@@ -162,6 +191,8 @@ export default function DriverScreen() {
 
         <DeviceFrame playback={showControls} testID="driver-device-frame">
           <DriverApp
+            key={session}
+            scenario={demo ? scenario : null}
             frame={frame}
             rec={activeRec}
             request={request}
@@ -177,6 +208,22 @@ export default function DriverScreen() {
             }}
           />
         </DeviceFrame>
+        </View>
+        {demo && <View style={styles.storyWrap} onLayout={e => { storyY.current = e.nativeEvent.layout.y + 90; }}>
+        <TripStory scenario={scenario} setSleep={setSleep} setBreakfast={setBreakfast}
+          locked={canPlay || saving} air={air} reset={() => {
+            if (saving) return;
+            resetJourney();
+            setPlan(null);
+            setLocalSession(null);
+            setSession(i => i + 1);
+          }} />
+        {!wide && <Pressable accessibilityRole="button" style={styles.jump}
+          onPress={() => scroll.current?.scrollTo({ y: 0, animated: !reduceMotion })}>
+          <Text style={styles.jumpLabel}>ドライバー画面に戻る ↑</Text>
+        </Pressable>}
+        </View>}
+        </View>
 
         <Text style={styles.footnote}>
           地図・時間・温度・CO₂はデモ用の数値です。実際の運行判断には使えません。
@@ -195,9 +242,15 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     alignItems: 'center',
   },
+  jump: { paddingVertical: 10, alignItems: 'center' },
+  jumpLabel: { color: colors.accent, fontWeight: '700', fontSize: 13 },
+  storyWrap: { flexShrink: 1, width: '100%', maxWidth: 520 },
+  stage: { width: '100%', maxWidth: 1000, alignItems: 'center', gap: 18 },
+  wide: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 30 },
+  device: { width: '100%', maxWidth: 430, alignItems: 'center' },
   topBar: {
     width: '100%',
-    maxWidth: 460,
+    maxWidth: 1000,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -218,7 +271,7 @@ const styles = StyleSheet.create({
   controlsWrap: { width: '100%', maxWidth: 430, marginBottom: 4 },
   footnote: {
     width: '100%',
-    maxWidth: 430,
+    maxWidth: 1000,
     fontSize: 10.5,
     color: colors.faint,
     lineHeight: 16,
