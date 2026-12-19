@@ -8,6 +8,7 @@ export const PLAYBACK_SPEEDS = [1, 8, 32] as const;
 export function JourneyControls({
   frame,
   running,
+  blocked,
   disabled,
   speed,
   onCycleSpeed,
@@ -16,6 +17,7 @@ export function JourneyControls({
 }: {
   frame: JourneyFrame;
   running: boolean;
+  blocked: boolean;
   disabled: boolean;
   speed: number;
   onCycleSpeed: () => void;
@@ -34,9 +36,9 @@ export function JourneyControls({
         testID="journey-play"
         accessibilityRole="button"
         accessibilityLabel={playLabel}
-        disabled={disabled}
+        disabled={disabled || blocked}
         onPress={onPlay}
-        style={[s.play, disabled && s.disabled]}
+        style={[s.play, (disabled || blocked) && s.disabled]}
       >
         <Text style={s.playText}>{running ? 'Ⅱ' : '▶'}</Text>
       </Pressable>
@@ -46,7 +48,7 @@ export function JourneyControls({
           <Text style={s.clock}>{frame.clock}</Text>
           <Text style={s.phase} numberOfLines={1}>
             {frame.label}
-            {!running && frame.minute > 0 && frame.phase !== 'arrived' ? '・停止中' : ''}
+            {!blocked && !running && frame.minute > 0 && frame.phase !== 'arrived' ? '・停止中' : ''}
           </Text>
         </View>
         <View style={s.track}>

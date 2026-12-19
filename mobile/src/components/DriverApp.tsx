@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import type { JourneyFrame } from '@/components/DriverJourneyControls';
+import { TripPanel } from './TripPanel';
 import { DriverRestMap } from '@/components/DriverRestMap';
 import { Badge, BrandMark, Btn, Eyebrow, Hint } from '@/components/ui';
 import { getHistory, getMyVehicle, recordRest, savePlan } from '@/lib/client';
@@ -51,6 +52,7 @@ export type JourneyPlaybackSource = {
   ready: boolean;
   saved: boolean;
   tripActive: boolean;
+  record: string;
 };
 
 const DEFAULT_DRIVER_REQUEST = requestFromAssignment();
@@ -134,11 +136,13 @@ export function DriverApp({
   onJourneyPause,
   onJourneyReset,
   onJourneySaved,
+  onAdvance,
 }: {
   frame: JourneyFrame;
   onJourneySourceChange: (source: JourneyPlaybackSource | null) => void;
   onJourneyPause: () => void;
   onJourneyReset: () => void;
+  onAdvance: () => void;
   onJourneySaved: () => void;
 }) {
   const { width } = useWindowDimensions();
@@ -180,9 +184,12 @@ export function DriverApp({
             ready: optimizeStatus === 'optimized',
             saved: planSavedForActive,
             tripActive: tab === 'trip',
+            record: selectedPlan?.rest_record
+              ? selectedPlan.rest_record.actual_start_time + '〜' + selectedPlan.rest_record.actual_end_time
+              : '未記録',
           }
         : null,
-    [stage, activeRec, optimizeStatus, planSavedForActive, tab],
+    [stage, activeRec, optimizeStatus, planSavedForActive, tab, selectedPlan],
   );
   useEffect(() => {
     onJourneySourceChange(journeySource);
@@ -386,6 +393,31 @@ export function DriverApp({
     }
   }
 
+  async function advanceTrip() {
+    if (!selectedPlan || restSaving) return;
+    if (frame.phase === 'rested' && !selectedPlan.rest_record) {
+      setRestSaving(true);
+      setRestError(null);
+      try {
+        const updated = await recordRest(DEMO_DRIVER_ID, {
+          plan_id: selectedPlan.id,
+          parked_confirmed: true,
+          actual_start_time: selectedPlan.rest_start_time,
+          actual_end_time: frame.clock,
+          parking_feedback: 'available',
+          recorded_via: 'manual',
+        });
+        setSelectedPlan(updated);
+        void loadHistory();
+      } catch (err) {
+        setRestError('休憩の保存に失敗しました。記録タブで確認してください。' + errorMessage(err));
+      } finally {
+        setRestSaving(false);
+      }
+    }
+    onAdvance();
+  }
+
   async function handleManualRecord() {
     if (!recordPlan || restSaving) return;
     setRestSaving(true);
@@ -486,12 +518,14 @@ export function DriverApp({
           <View style={styles.screen}>
             <View style={styles.header}>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Eyebrow>DRIVER ・ 運行中</Eyebrow>
+                <Eyebrow>DRIVER ・ {frame.label}</Eyebrow>
                 <Text style={styles.headerTitle} numberOfLines={1}>
-                  {activeRec.stop_name}で休憩
+                  {frame.phase === 'arrived' ? '岐阜羽島IC に到着' :
+                    frame.phase === 'resumed' ? '岐阜羽島IC まで ' + frame.remainingKm + ' km' :
+                    activeRec.stop_name?.split('（')[0] + ' で休憩'}
                 </Text>
               </View>
-              <Badge label="確定済み" tone="accent" />
+              <Badge label={frame.clock} tone="accent" />
             </View>
 
             <DriverRestMap
@@ -505,10 +539,12 @@ export function DriverApp({
               style={styles.confirmedMap}
             />
 
+            <TripPanel frame={frame} rec={activeRec} advance={advanceTrip}
+              saving={restSaving} error={restError} />
             <View style={styles.confirmedCard}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.confirmedStop} numberOfLines={1}>
-                  {activeRec.stop_name}
+                  岐阜羽島IC ・ 残り {frame.remainingKm} km
                 </Text>
                 <Text style={styles.confirmedMeta} numberOfLines={1}>
                   休憩{' '}
@@ -522,7 +558,7 @@ export function DriverApp({
                   ・ {activeRec.rest_minutes}分
                 </Text>
                 <Text style={styles.confirmedMeta} numberOfLines={1}>
-                  到着予定 {formatAbsoluteShort(activeRec.service_date, activeRec.estimated_arrival_at)}
+                  {frame.phase === 'arrived' ? '到着' : '到着予定'} {formatAbsoluteShort(activeRec.service_date, activeRec.estimated_arrival_at)}
                   {activeRec.compliance && activeRec.compliance.status !== 'compliant'
                     ? activeRec.compliance.status === 'exception_required'
                       ? ' ・ 連続運転4時間超（例外）'
@@ -537,7 +573,7 @@ export function DriverApp({
                 onPress={() => switchTab('record')}
               />
             </View>
-            <Text style={styles.insideNote}>合成地図・駐車場の空きは仮設定です</Text>
+            <Text style={styles.insideNote}>地図・距離・温度・CO₂ はデモ値です</Text>
           </View>
         ) : (
           <View style={[styles.screen, narrow && styles.screenNarrow]}>

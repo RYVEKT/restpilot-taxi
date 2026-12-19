@@ -87,7 +87,7 @@ export default function HomeScreen() {
           現場で使う画面を、{'\n'}そのまま確認する。
         </Text>
         <Text style={styles.lead}>
-          ドライバーは端末で乗務開始から休憩記録まで。運行管理者は配車と車両の状況を画面で確認します。
+          ドライバーは端末で乗務開始から目的地への到着まで。運行管理者は配車と車両の状況を画面で確認します。
           表示しているデータはすべて合成データです。
         </Text>
       </View>
@@ -98,7 +98,7 @@ export default function HomeScreen() {
           icon="user"
           testID="role-driver"
           title="ドライバーが見る画面"
-          caption="乗務開始から、休憩計画の自動作成・実績記録まで（端末モック）"
+          caption="休憩計画・車内環境・休憩後のルートを確認"
           onPress={() => router.push('/driver')}
         />
         <RoleCard
@@ -107,13 +107,13 @@ export default function HomeScreen() {
           tone="info"
           testID="role-dispatcher"
           title="運行管理者が見る画面"
-          caption="配車・運行状況と車両センサーを確認（PC ブラウザ向け）"
+          caption="全車の現在地・休憩状況・到着予定を一覧で確認"
           onPress={() => router.push('/fleet')}
         />
       </View>
 
       <Text style={styles.simNote}>
-        合成地図・温度/CO2 のライブ運行デモは、運行管理者画面の「ライブ運行デモ」から開けます。
+        同じブラウザの別タブで両画面を開くと、ドライバー 01 の進行状況が管理画面に反映されます。
       </Text>
 
       <Card tone="low" style={styles.statusCard}>

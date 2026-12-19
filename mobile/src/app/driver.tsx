@@ -20,7 +20,8 @@ import {
 import { DemoBanner, Eyebrow, ModeBadge } from '@/components/ui';
 import { checkHealth, useApiMode } from '@/lib/client';
 import { requestFromAssignment } from '@/lib/driverDemo';
-import { journeyFrame } from '@/lib/driverJourney';
+import { publishTrip } from '@/lib/liveTrip';
+import { journeyFrame, journeyLimit, type Leg } from '@/lib/driverJourney';
 import { recommendPlan } from '@/lib/planner';
 import { colors, fontSize, radius, space } from '@/lib/theme';
 
@@ -32,6 +33,7 @@ export default function DriverScreen() {
 
   const initialRec = useMemo(() => recommendPlan(requestFromAssignment()), []);
   const [journeySource, setJourneySource] = useState<JourneyPlaybackSource | null>(null);
+  const [leg, setLeg] = useState<Leg>('outbound');
   const [elapsed, setElapsed] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -43,8 +45,16 @@ export default function DriverScreen() {
   const saved = journeySource?.saved ?? false;
   const tripActive = journeySource?.tripActive ?? false;
   const canPlay = ready && saved && tripActive;
-  const frame: JourneyFrame = journeyFrame(activeRec, elapsed);
-  const running = playing && canPlay && elapsed < frame.total;
+  const frame: JourneyFrame = journeyFrame(activeRec, elapsed, leg);
+  const limit = journeyLimit(activeRec, leg);
+  const blocked = leg !== 'inbound' && elapsed >= limit;
+  const minute = Math.floor(elapsed);
+  const record = journeySource?.record ?? '未記録';
+  useEffect(() => {
+    if (canPlay) publishTrip(journeyFrame(activeRec, minute, leg),
+      activeRec.estimated_arrival_time, activeRec.stop_name?.split('（')[0] ?? '', record);
+  }, [activeRec, canPlay, minute, leg, record]);
+  const running = playing && canPlay && elapsed < limit;
   const showControls = journeySource !== null && ready && saved && tripActive;
 
   useEffect(() => {
@@ -78,16 +88,17 @@ export default function DriverScreen() {
       const now = Date.now();
       const delta = Math.min(200, now - last);
       last = now;
-      setElapsed((value) => Math.min(frame.total, value + (delta / 60000) * frame.total * playbackSpeed));
+      setElapsed((value) => Math.min(limit, value + (delta / 60000) * frame.total * playbackSpeed));
     }, 60);
     return () => clearInterval(timer);
-  }, [running, frame.total, playbackSpeed]);
+  }, [running, frame.total, playbackSpeed, limit]);
 
   const handleJourneySourceChange = useCallback((source: JourneyPlaybackSource | null) => {
     setJourneySource(source);
   }, []);
 
   const resetJourney = useCallback(() => {
+    setLeg('outbound');
     setElapsed(0);
     setPlaybackSpeed(1);
     setPlaying(false);
@@ -98,6 +109,7 @@ export default function DriverScreen() {
   }, []);
 
   const startJourneyAfterSave = useCallback(() => {
+    setLeg('outbound');
     setElapsed(0);
     setPlaybackSpeed(1);
     setPlaying(!reduceMotionRef.current);
@@ -105,7 +117,11 @@ export default function DriverScreen() {
 
   function playJourney() {
     if (!ready || !saved) return;
-    if (elapsed >= frame.total) setElapsed(0);
+    if (blocked) return;
+    if (elapsed >= frame.total) {
+      setLeg('outbound');
+      setElapsed(0);
+    }
     setPlaying(!running);
   }
 
@@ -141,12 +157,12 @@ export default function DriverScreen() {
           </View>
         </View>
 
-        <View style={styles.captionRow}>
+        {!showControls && <View style={styles.captionRow}>
           <Eyebrow>DRIVER DEVICE</Eyebrow>
           <Text style={styles.captionText}>
-            1台の端末モックの中で、乗務開始から休憩記録まで操作します。
+            休憩地点で自動停止します。端末内のボタンで休憩を開始・終了してください。
           </Text>
-        </View>
+        </View>}
 
         {showControls ? (
           <View style={styles.controlsWrap}>
@@ -157,18 +173,20 @@ export default function DriverScreen() {
               speed={playbackSpeed}
               onCycleSpeed={cyclePlaybackSpeed}
               onPlay={playJourney}
-              onReset={() => {
-                setElapsed(0);
-                setPlaying(false);
-                setPlaybackSpeed(1);
-              }}
+              blocked={blocked}
+              onReset={resetJourney}
             />
           </View>
         ) : null}
 
-        <DeviceFrame testID="driver-device-frame">
+        <DeviceFrame playback={showControls} testID="driver-device-frame">
           <DriverApp
             frame={frame}
+            onAdvance={() => {
+              if (!blocked) return;
+              setLeg(leg === 'outbound' ? 'break' : 'inbound');
+              setPlaying(!reduceMotionRef.current);
+            }}
             onJourneySourceChange={handleJourneySourceChange}
             onJourneyPause={pauseJourney}
             onJourneyReset={resetJourney}
@@ -176,6 +194,9 @@ export default function DriverScreen() {
           />
         </DeviceFrame>
 
+        <Pressable accessibilityRole="button" style={styles.backButton} onPress={() => router.push('/sensors')}>
+          <Text style={styles.backText}>車載センサーの詳細デモを見る</Text>
+        </Pressable>
         <Text style={styles.footnote}>
           表示しているデータはすべて合成データです。実際の交通情報・駐車場の満空・法令の判断には使えません。
         </Text>

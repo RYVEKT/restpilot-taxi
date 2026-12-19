@@ -5,15 +5,17 @@ import { colors, fontSize, radius } from '@/lib/theme';
 /** Thin decorative frame that makes the driver view read as one physical device. */
 export function DeviceFrame({
   children,
+  playback = false,
   testID,
 }: {
   children: ReactNode;
+  playback?: boolean;
   testID?: string;
 }) {
   const { width, height } = useWindowDimensions();
   const compact = width < 520;
   const frameWidth = Math.min(430, Math.max(300, width - (compact ? 20 : 48)));
-  const frameHeight = Math.min(800, Math.max(620, height - (compact ? 92 : 112)));
+  const frameHeight = Math.min(800, Math.max(620, height - (playback ? 152 : compact ? 92 : 112)));
 
   return (
     <View style={styles.wrap}>

@@ -34,7 +34,7 @@ export function DriverRestMap({
 
   return (
     <View testID="driver-rest-map" style={[styles.card, compact && styles.cardCompact, style]}>
-      {compact ? (
+      {compact ? journey ? null : (
         <View style={styles.compactHeading}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.eyebrow}>休憩地点（確定）</Text>
