@@ -2,7 +2,7 @@
 公開先は https://ryumakojima.com/restpilot/ 。Worker restpilot-subpath を既存ドメインの /restpilot* にデプロイ済み。DNS変更なし。
 東京〜岐阜羽島IC、基本300分、港北PA/海老名SA/足柄SAの休憩候補。DriverRestMapで選択候補と休憩時刻を表示。
 夜間・日付跨ぎ対応（service_date＋絶対ローカル日時）と、改善基準告示の連続運転時間チェック（compliance: 240/270/30分）を追加した。
-2026-12-19 の変更はユーザー承認後にコミット・Push し、静的デモを再デプロイする。
+2026-12-19 の変更はコミット `d13a3bb` として `origin/main` へ Push 済み。静的デモ（Worker `restpilot-subpath`）も 2026-12-19 ビルドに更新済み。
 バックエンド 126 テスト・モバイル 37 テスト合格。PDF/Excel は前版の参考資料。最新の実装仕様は docs/SPEC.md・docs/regulatory-notes.md・最新セッションログを参照。
 
 ================================================================
@@ -54,8 +54,8 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
   2026-12-19 に夜間・日付跨ぎモデルと連続運転時間チェックを追加。バックエンド 126 テスト（test_api 77 / test_compliance 11 /
   test_planner 14 / test_traffic 24）・モバイル 37 テスト（planner 13 + simulation 12 + offline 5 + driverDemo 5 + driverJourney 2）合格、
   `npx eslint src`・型チェック合格、Web エクスポート成功。夜間・compliance の画面確認は今回未再実施（ロジックは自動テストで確認）。
-  静的デモは https://ryumakojima.com/restpilot/ に 2026-12-18 時点のビルドを公開済み（Worker `restpilot-subpath`）。
-  直近のコミットは `5f03e94`（`origin/main` より 3 コミット先行）。2026-12-19 の変更はコミット・Push・デプロイ予定。
+  静的デモは https://ryumakojima.com/restpilot/ に 2026-12-19 時点のビルドをデプロイ済み（Worker `restpilot-subpath` version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`）。
+  直近のコミットは `d13a3bb`（`origin/main` へ Push 済み）。夜間・compliance の実ブラウザ操作確認は未実施。
   公開は既存ドメイン配下の Worker `restpilot-subpath`（route `ryumakojima.com/restpilot*`）で行っており、DNS 追加は不要。
   旧 Cloudflare Pages プロジェクト（`restpilot-v2`、`https://restpilot-v2.pages.dev`）は前のデプロイとして残っている。
 

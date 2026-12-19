@@ -118,7 +118,7 @@ npm.cmd run export:web
 - **運行シミュレーション**: <https://ryumakojima.com/restpilot/simulation>
 
 注意点:
-- 公開中のビルドは 2026-12-18 時点（2026-12-19 の夜間・compliance 変更は未デプロイ）。
+- 公開中のビルドは 2026-12-19 時点（夜間・日付跨ぎ・compliance 変更を含む。Worker version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`）。
 - `https` 配信かつ `EXPO_PUBLIC_API_URL` 未設定のビルドは `OFFLINE_ONLY` になり、API リクエスト（`/health` を含む）を送らず端末内モックで動作します（`/simulation` は全機能利用可、計画・実績は共有されずリロードで初期化）。
 - FastAPI バックエンドは公開していません（デモ用認証 `X-Demo-Identity` の制約上、ローカル専用を維持）。
 - 再デプロイは `mobile/` で `npm.cmd run export:subpath` → `npx.cmd wrangler deploy --config hosting/wrangler.jsonc`。旧 Cloudflare Pages プロジェクト（`restpilot-v2`）の手順は [deploy-cloudflare-pages.md](./deploy-cloudflare-pages.md) の後半に参考として残っています。

@@ -71,10 +71,12 @@ npm.cmd run export:web    # -> 成功
 - 選定機器・補助金の採用可否はパートナー／事業判断待ちとし、ギャップ分析のみ記録（P-21 要確認）。
 - 他リポジトリの `africa/` `brkk/` には触れていない。
 
-### 未コミット変更・次の一手
+### コミット・Push・デプロイ（2026-12-19、ユーザー承認後）
 
-- 作業ツリーの変更（2026-12-19 分）はユーザー承認後にコミット・Push し、静的デモを再デプロイする。
-- 次の一手: 労務専門家レビュー、タクシー運転者インタビュー、選定機器・補助金の事業判断。必要なら夜間・compliance の画面確認（Playwright）と PDF/Excel の更新。コミット・Push は承認後に `ryumakojima` アカウントで行う。
+- 変更をコミット `d13a3bb`（`Add night-crossing plan model and continuous-driving compliance check`、36 files）にまとめ、`origin/main` へ Push 済み（`256ad6a..d13a3bb`。GitHub のリポジトリ移転先 `RYVEKT/restpilot-v2` へリダイレクトされて成功）。これで先行していた `a8950b5`・`5f03e94` も Push 済みになった。
+- `mobile/` で `npm.cmd run export:subpath` → `npx.cmd wrangler deploy --config hosting/wrangler.jsonc` を実行。Worker `restpilot-subpath` の version `93e3ac43-22db-47a9-bfd5-bdce76a957e9` をデプロイ（7 assets 更新）。
+- 公開確認: `https://ryumakojima.com/restpilot/`・`/restpilot/driver`・`/restpilot/fleet`・`/restpilot/simulation` がいずれも 200。配信済み `__common-*.js` に `exception_required`・`service_date`・`compliance` を含むことを確認。Playwright での画面操作確認は未実施。
+- 次の一手: 労務専門家レビュー、タクシー運転者インタビュー、選定機器・補助金の事業判断。必要なら夜間・compliance の画面確認（Playwright）と PDF/Excel の更新。
 
 ---
 
@@ -99,7 +101,7 @@ npm.cmd run export:web    # -> 成功
 ## 現在の状態（2026-12-19 時点）
 
 - **リポジトリ**: `restpilot-v2`（private: `ryumakojima/restpilot-v2`）
-- **ブランチ / HEAD**: `main`、HEAD `5f03e94`（`origin/main` より 3 コミット先行）。2026-12-19 の変更は承認後にコミット・Push・デプロイする。
+- **ブランチ / HEAD**: `main`、HEAD `d13a3bb`（`origin/main` と一致、Push 済み）。
 - **動作確認**:
   - バックエンド: `pytest -q` → **126 passed, 1 warning**（test_api 77 / test_compliance 11 / test_planner 14 / test_traffic 24）
   - モバイル: `npx eslint src` → 終了コード 0、`npm run typecheck` 合格、`npm test` → **37 passed**（planner 13 + simulation 12 + offline 5 + driverDemo 5 + driverJourney 2）
@@ -109,12 +111,12 @@ npm.cmd run export:web    # -> 成功
 - **DB**: `backend/restpilot.db` は 2026-12-19 のスキーマで作り直して再シード済み（企業=1 ドライバー=2 車両=2 計画=1 休憩記録=1、サンプル計画は `demo-02` のみ、`demo-02` は compliance=violation）。Git 無視対象。
 - **サーバー**: バックエンド・Web 静的サーバーとも停止済み。
 - **ドキュメント**: `docs/SPEC.md`（2.5）、`docs/regulatory-notes.md`（新規）、`docs/how-to-use.md`、`docs/README.md`、`README.md`、`READMEAI.txt`、`PROBLEMS.md`（P-01〜P-22）を 2026-12-19 時点に更新済み。`docs/restpilot-v2-spec-proposal-poc.pdf` は v2.3・12 ページの前版のまま（2026-12-19 の夜間・compliance は未反映）。Excel は変更なし。
-- **Cloudflare Pages 静的デモ**: `https://ryumakojima.com/restpilot/` に 2026-12-18 時点のビルドを公開済み（Worker `restpilot-subpath`、DNS 変更なし）。2026-12-19 の変更は未デプロイ。`https://restpilot-v2.pages.dev` は Cloudflare Pages の旧デプロイ。
+- **静的デモ**: `https://ryumakojima.com/restpilot/` に 2026-12-19 時点のビルドをデプロイ済み（Worker `restpilot-subpath` version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`、DNS 変更なし）。入口・`/driver`・`/fleet`・`/simulation` が 200、配信バンドルに `exception_required`・`service_date` を含むことを確認。`https://restpilot-v2.pages.dev` は Cloudflare Pages の旧デプロイ。
 - **既知の問題**: `PROBLEMS.md` に P-01〜P-22。P-01/P-02/P-03/P-08 は `RESOLVED`、P-17 は一次情報の一部確認済み・専門家レビュー待ち、P-21（選定機器・補助金）と P-22（タクシー仮眠直後）を追加（要確認）。P-11 のテスト件数を更新（バックエンド 126・モバイル 37）。
 
 ## 未解決事項・次の優先順位
 
-1. **今回の変更のコミット・Push**: 2026-12-19 分は未コミット・未 Push。ユーザー承認後に `ryumakojima` アカウントでコミット・Push する。静的デモへの反映も承認後。
+1. **今回の変更のコミット・Push・デプロイ**: 完了（`d13a3bb` を `origin/main` へ Push、Worker `restpilot-subpath` へ 2026-12-19 ビルドをデプロイ済み）。
 2. **労務専門家レビュー（P-17）**: 改善基準告示の適用解釈・RestPilot の compliance の位置づけ・430 例外の扱いについて 1 回レビューを受ける。論点は `docs/regulatory-notes.md`。
 3. **タクシー仮眠直後問題（P-22）**: 京王自動車 2609-07 等の事例整理と運転者インタビュー（仮眠前後の確認・休憩可否の阻害要因）。質問項目とログテンプレートは `docs/regulatory-notes.md`。トラックの固定区間休憩計画とは切り分ける。
 4. **過労運転防止選定機器・補助金（P-21）**: 国交省の選定要件と現行機能のギャップ（enstem は認定済み）、補助金要件を整理し、パートナー／事業判断を行う。

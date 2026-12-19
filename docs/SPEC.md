@@ -134,9 +134,9 @@
 - バックエンド: `http://127.0.0.1:8000`（ループバック限定。`--host 127.0.0.1`）
 - モバイル Web（開発）: Expo 開発サーバー（既定 `http://localhost:8081`）。静的書き出しは `mobile/dist/`
 - API 接続先（モバイル）: `EXPO_PUBLIC_API_URL` → 未設定なら Expo の `hostUri` から推定 → 既定 `http://127.0.0.1:8000`。ただし `https` 配信かつ `EXPO_PUBLIC_API_URL` 未設定の場合は `OFFLINE_ONLY`（API リクエストなし、端末内モックのみ）
-- 静的デモ公開（任意）: `mobile/public/_redirects` を含む `mobile/dist/` を Cloudflare Pages へ Direct Upload（バックエンド・DB は公開しない）
+- 静的デモ公開（現行）: 既存ドメインの Cloudflare Worker `restpilot-subpath`（route `ryumakojima.com/restpilot*`）へ `mobile/dist/restpilot/` を配信する。ビルドは `npm.cmd run export:subpath`、デプロイは `npx.cmd wrangler deploy --config hosting/wrangler.jsonc`（バックエンド・DB は公開しない）。旧 Cloudflare Pages 方式（`restpilot-v2.pages.dev`）は `docs/deploy-cloudflare-pages.md` に参考として残す
 - バックエンドは `backend/` ディレクトリで起動する前提（既定 DB パスが相対パスのため）
-- 公開 Web デモ（Cloudflare Pages）: `https://restpilot-v2.pages.dev/`（プロジェクト名 `restpilot-v2`）。`mobile/dist/` の静的配信のみで、FastAPI バックエンドは公開しない（`/driver`・`/fleet` はオフラインモック動作、`/simulation` はクライアント完結で動作）
+- 公開 Web デモ: `https://ryumakojima.com/restpilot/`（2026-12-19 デプロイ済み、Worker version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`）。`mobile/dist/restpilot/` の静的配信のみで、FastAPI バックエンドは公開しない（`/driver`・`/fleet` はオフラインモック動作、`/simulation` はクライアント完結で動作）
 
 ### 3.3 認証（デモ用）と権限
 
@@ -1227,6 +1227,7 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 | モバイル型チェック | `mobile/` で `npm.cmd run typecheck` | 通過 |
 | モバイルテスト | `mobile/` で `npm.cmd test` | **37 passed**（planner 13 + simulation 12 + offline 5 + driverDemo 5 + driverJourney 2） |
 | Web ビルド | `mobile/` で `npm.cmd run export:web` | 成功（`mobile/dist/`） |
+| サブパスビルド・公開デプロイ（2026-12-19） | `mobile/` で `npm.cmd run export:subpath` → `npx.cmd wrangler deploy --config hosting/wrangler.jsonc` | 成功（Worker `restpilot-subpath` version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`）。`/restpilot/`・`/restpilot/driver`・`/restpilot/fleet`・`/restpilot/simulation` が 200、配信バンドルに `exception_required`・`service_date` を含むことを確認 |
 | 実ブラウザ確認（前回 2026-12-18、今回の変更後は未再実施） | ローカル API + 静的配信で Playwright（Chrome、リポジトリ外の一時スクリプト） | 画面遷移・提案・保存・実績記録・replan・配車ダッシュボード、運行シミュレーション（再生で時計が進む、CO2 高値警告、温度低下警告、到着、ホーム/配車からの遷移、モバイル幅での横スクロールなし）を確認。ルート最適化（初期 A → B空きありで計算 → 計算中オーバーレイ → 最適化しました → Bルート・07:50〜08:50 → 渋滞+11分で Aへ → 目標90分・C空きありで Cルート・08:25〜09:55・13:30着 → 候補なしで replan 警告・前回Cルート保持、モバイル幅）も確認。コンソールエラー 0 |
 | 静的デモ（HTTPS 模擬、前回 2026-12-18） | 自己署名 HTTPS で `mobile/dist/` を配信し Playwright（一時スクリプト `verify-static-https.cjs`） | `OFFLINE_ONLY` 動作: API リクエスト 0（`:8000`・`/health` なし）、バッジ「オフライン」、`/`・`/simulation`・`/driver?id=demo-01`・`/fleet` の直リンクが 200、コンソールエラー 0。`mobile/dist/_redirects` に SPA フォールバックを確認 |
 | ドライバー端末デモ（静的 HTTPS 配信、前回 2026-12-18） | 自己署名 HTTPS で `mobile/dist/` を配信し Playwright（一時スクリプト `verify-gifu-demo.cjs`） | 59 チェック全合格: ホーム入口 2 件のみ（旧 driver-01/02・simulation カードなし）、`/driver` の端末枠・乗務開始→ヘルス接続（`b.ring G2（モック）`）→配車自動取得（RP-204・東京/岐阜羽島IC（デモ）・08:00・15:00・品川 100 あ 12-34・法定休憩 60 分デモ値/要確認）→自動最適化（`最適化しました`・B地点 08:50〜09:50・到着 14:00）・`DriverRestMap` の港北PA/海老名SA/足柄SA表示と走行デモ、手動編集（遅れ+11分で A 08:20〜09:20・14:11・閾値49）、`計算中…`オーバーレイ、replan で前回有効提案保持、自動設定リセットで B に復帰、計画確定→記録タブでセンサー検知（PブレーキON・空きあり）→ワンタップ記録（実績 08:50〜09:50・`vehicle_sensor`）、手入力フォームは折りたたみ、履歴反映、同一 SPA セッションで `/fleet` が記録済み計画・実績を反映し健康データ非表示、`/simulation` のルート最適化継続、モバイル幅 390px で横溢れなし、API リクエスト 0、コンソールエラー 0 |
