@@ -31,12 +31,8 @@ export const TripStory = memo(function TripStory({ scenario, setSleep, setBreakf
   locked: boolean; air: ReturnType<typeof cabinAt>; reset: () => void;
 }) {
   const { window, sleep, breakfast, chosen, options, lead } = scenario;
-  const reason = options.filter(o => !o.reason).length > 1
-    ? '空きのある候補のうち、周辺の事故件数が最少です。'
-    : 'すべての条件を満たすのはこの施設だけです。';
+  const eligible = options.filter(o => !o.reason).length;
   return <View style={s.story} testID="trip-story">
-    <Text style={s.hero}>眠くなる前に、どこで休む？</Text>
-    <Text style={s.intro}>睡眠と朝食から眠気の時間帯を予測し、ルート上でその前に立ち寄れる休憩場所を探します。</Text>
     <View style={s.section}>
       <Heading icon="moon" title="眠気が出そうな時間帯" />
       {locked ? <View style={s.locked}>
@@ -56,17 +52,23 @@ export const TripStory = memo(function TripStory({ scenario, setSleep, setBreakf
     <View style={s.section}>
       <Heading icon="route" title={chosen ? chosen.name + 'を選んだ理由' : '配車の見直しが必要です'} />
       <Text style={s.body}>{chosen
-        ? `予測の${lead}分前に到着。休憩前後の運転は各4時間以内。${reason}`
-        : '眠気の予測前に到着でき、休憩前後の連続運転が各4時間以内になる空き施設がありません。'}</Text>
-      <View style={s.table}>
-        <View style={s.row}>{['SA・PA', '到着', '空き', '事故', '判定'].map((v,i) =>
-          <Text key={v} style={[s.th, {flex: weights[i]}]}>{v}</Text>)}</View>
-        {options.map(o => <View key={o.id} style={[s.row, o === chosen && s.highlight]}>
-          {[o.name, o.clock, o.spaces + '台', o.incidents + '件', o.reason ?? (o === chosen ? '✓ 推奨' : '候補')].map((v,i) =>
-            <Text key={i} style={[s.td, { flex: weights[i] }, o === chosen && s.best]}>{v}</Text>)}
-        </View>)}
-      </View>
-      <Text style={s.small}>空き台数と事故件数は架空の値です。改善基準告示のうち連続運転と休憩時間のみを確認します。</Text>
+        ? `${chosen.clock}着。眠気の予測開始まで${lead}分あります。${eligible > 1 ? '空きのある候補で、最長の連続運転がいちばん短くなる場所です。' : '時間と空きの条件を満たすのはここだけです。'}`
+        : '眠気の予測開始5分前までに到着でき、運転時間の基準も満たす空き施設がありません。'}</Text>
+      <Text style={s.rule}>連続運転は原則4時間以内　／　今回は60分休憩</Text>
+      {options.map(o => (
+        <View key={o.id} style={[s.row, o === chosen && s.highlight]}>
+          <View style={s.line}>
+            <Text style={s.name}>{o.clock}　{o.name}</Text>
+            <Text style={[s.verdict, o.excess > 0 && s.over]}>{o.limitLabel}</Text>
+          </View>
+          <View style={s.line}>
+            <Text style={s.duration}>休憩前 {duration(o.minute)}　休憩後 {duration(o.after)}</Text>
+            <Text style={[s.duration, o === chosen && s.best]}>{o === chosen ? '✓ 推奨　' : ''}
+              {o.reason === '到着が遅い' ? o.reason : o.spaces ? '空き' + o.spaces + '台' : '満車'}</Text>
+          </View>
+        </View>
+      ))}
+      <Text style={s.small}>改善基準告示の連続運転と休憩時間のみを判定。満車などによる例外は見込まず、予測の5分前までに着く空き施設から選びます。</Text>
     </View>
     <View style={s.section}>
       <Heading icon="wind" title="温度とCO₂から換気・冷房を案内" />
@@ -76,12 +78,12 @@ export const TripStory = memo(function TripStory({ scenario, setSleep, setBreakf
     </View>
   </View>;
 });
-const weights = [1.5, .83, .72, .7, 1.25];
+function duration(m: number) {
+  return m < 60 ? m + '分' : formatDuration(m);
+}
 const s = StyleSheet.create({
-  story: { flexGrow: 1, flexShrink: 1, width: '100%', maxWidth: 520, gap: 9 },
-  hero: { color: '#103e36', fontSize: 29, lineHeight: 39, fontWeight: '800', letterSpacing: -0.9 },
-  intro: { fontSize: 15, lineHeight: 23, color: colors.sub },
-  section: { paddingVertical: 13, paddingHorizontal: 15, borderWidth: 1, borderColor: colors.line, borderRadius: 18, backgroundColor: '#fff', gap: 7 },
+  story: { flexGrow: 1, flexShrink: 1, width: '100%', maxWidth: 540, gap: 18 },
+  section: { paddingVertical: 17, paddingHorizontal: 18, borderWidth: 1, borderColor: colors.line, borderRadius: 18, backgroundColor: '#fff', gap: 10 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flex: 1, fontSize: 17, color: colors.ink, fontWeight: '800' },
   choices: { flexDirection: 'row', gap: 4, alignItems: 'center' },
@@ -95,10 +97,13 @@ const s = StyleSheet.create({
   note: { color: '#824707', fontSize: 12, fontWeight: '600' },
   body: { fontSize: 14, lineHeight: 21, color: colors.sub },
   small: { fontSize: 12, lineHeight: 18, color: colors.faint },
-  table: { gap: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, paddingVertical: 4, borderRadius: 6 },
-  th: { color: colors.faint, fontSize: 11, fontWeight: '600' },
-  td: { color: colors.sub, fontSize: 12, fontVariant: ['tabular-nums'] },
+  row: { gap: 4, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 9, backgroundColor: '#f6f8f7' },
+  line: { flexDirection: 'row', gap: 4, flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' },
+  rule: { fontSize: 13, fontWeight: '700', lineHeight: 21, color: colors.ink },
+  name: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  duration: { color: colors.sub, fontSize: 12, lineHeight: 18 },
+  verdict: { fontSize: 13, fontWeight: '700', color: colors.accent },
+  over: { color: '#ad4116' },
   best: { color: colors.accentOnSoft, fontWeight: '800' },
   highlight: { backgroundColor: colors.accentSoft },
   locked: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 },

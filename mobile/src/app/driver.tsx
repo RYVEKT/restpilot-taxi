@@ -18,7 +18,8 @@ import {
   PLAYBACK_SPEEDS,
   type JourneyFrame,
 } from '@/components/DriverJourneyControls';
-import { DemoBanner } from '@/components/ui';
+import { TripIntro } from '@/components/TripIntro';
+import { BrandMark } from '@/components/ui';
 import type { SavedPlan } from '@/lib/types';
 import { TripStory } from '@/components/TripStory';
 import { cabinAt } from '@/lib/cabin';
@@ -36,6 +37,9 @@ export default function DriverScreen() {
   const router = useRouter();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const storyY = useRef(0);
+  const stageY = useRef(0);
+  const demoY = useRef(0);
+  const [introVisible, setIntroVisible] = useState(true);
   const wide = useWindowDimensions().width >= 940;
   const api = useApiMode();
   const [sleep, setSleep] = useState<number>(DEMO_HEALTH_DEVICE.sleepMinutes);
@@ -138,41 +142,52 @@ export default function DriverScreen() {
     setPlaybackSpeed(PLAYBACK_SPEEDS[(index + 1) % PLAYBACK_SPEEDS.length]);
   }
 
+  const jump = useCallback(() => {
+    scroll.current?.scrollTo({ y: demoY.current, animated: !reduceMotionRef.current });
+  }, []);
+
+  function restart() {
+    if (saving) return;
+    resetJourney();
+    setPlan(null);
+    setLocalSession(null);
+    setSession(i => i + 1);
+  }
+
   function goHome() {
-    router.replace('/');
+    restart();
+    scroll.current?.scrollTo({ y: 0, animated: !reduceMotion });
   }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
       <ScrollView
         ref={scroll}
+        scrollEventThrottle={100}
+        onScroll={e => setIntroVisible(e.nativeEvent.contentOffset.y < demoY.current)}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.topBar}>
-          <Pressable
-            onPress={goHome}
-            hitSlop={10}
-            accessibilityRole="button"
-            style={styles.backButton}
-          >
-            <Text style={styles.backText}>← ホーム</Text>
-          </Pressable>
           <View style={styles.topRight}>
-            <Pressable accessibilityRole="button" onPress={() => { setPlaying(false); router.push('/fleet'); }} style={styles.backButton}>
-              <Text style={styles.backText}>運行管理者画面 →</Text>
-            </Pressable>
-            <DemoBanner />
-
+            <BrandMark size={31} />
+            <Text style={styles.wordmark}>RestPilot</Text>
           </View>
+          <Pressable testID="role-dispatcher" accessibilityRole="button" onPress={() => { setPlaying(false); router.push('/fleet'); }} style={styles.backButton}>
+            <Text style={styles.backText}>運行管理者画面 →</Text>
+          </Pressable>
         </View>
-
+        <TripIntro visible={introVisible} reduced={reduceMotion} jump={jump} />
+        <View style={styles.demoHeading} onLayout={e => { demoY.current = e.nativeEvent.layout.y; }}>
+          <Text style={styles.demoTitle}>ドライバー体験デモ</Text>
+          <Text style={styles.subtitle}>睡眠時間や朝食時刻を変えて、提案される休憩場所を比べてみてください。</Text>
+        </View>
         {!wide && demo && <Pressable accessibilityRole="button" style={styles.jump}
-          onPress={() => scroll.current?.scrollTo({ y: storyY.current, animated: !reduceMotion })}>
+          onPress={() => scroll.current?.scrollTo({ y: stageY.current + storyY.current, animated: !reduceMotion })}>
           <Text style={styles.jumpLabel}>睡眠・朝食と休憩場所の選び方を見る ↓</Text>
         </Pressable>}
-        <View style={[styles.stage, wide && demo && styles.wide]}>
+        <View onLayout={e => { stageY.current = e.nativeEvent.layout.y; }} style={[styles.stage, wide && demo && styles.wide]}>
         <View style={styles.device}>
         {showControls ? (
           <View style={styles.controlsWrap}>
@@ -209,24 +224,22 @@ export default function DriverScreen() {
           />
         </DeviceFrame>
         </View>
-        {demo && <View style={styles.storyWrap} onLayout={e => { storyY.current = e.nativeEvent.layout.y + 90; }}>
+        {demo && <View style={styles.storyWrap} onLayout={e => { storyY.current = e.nativeEvent.layout.y; }}>
         <TripStory scenario={scenario} setSleep={setSleep} setBreakfast={setBreakfast}
-          locked={canPlay || saving} air={air} reset={() => {
-            if (saving) return;
-            resetJourney();
-            setPlan(null);
-            setLocalSession(null);
-            setSession(i => i + 1);
-          }} />
-        {!wide && <Pressable accessibilityRole="button" style={styles.jump}
-          onPress={() => scroll.current?.scrollTo({ y: 0, animated: !reduceMotion })}>
+          locked={canPlay || saving} air={air} reset={() => { restart(); jump(); }} />
+        {!wide && <Pressable accessibilityRole="button" style={styles.jump} onPress={jump}>
           <Text style={styles.jumpLabel}>ドライバー画面に戻る ↑</Text>
         </Pressable>}
         </View>}
         </View>
 
+        <Pressable accessibilityRole="button" style={styles.jump} onPress={() => { setPlaying(false); router.push('/sensors'); }}>
+          <Text style={styles.jumpLabel}>詳細デモ　渋滞や駐車場の空きを変えて試す →</Text>
+        </Pressable>
         <Text style={styles.footnote}>
-          地図・時間・温度・CO₂はデモ用の数値です。実際の運行判断には使えません。
+          同じブラウザの別タブで運行管理者画面を開くと、ドライバー 01 の進行状況を確認できます。{'\n'}
+
+          予測・地図・空き台数・センサー値はデモ用です。実際の運行判断には使えません。
         </Text>
       </ScrollView>
     </SafeAreaView>
@@ -242,6 +255,10 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     alignItems: 'center',
   },
+  wordmark: { fontSize: 20, color: colors.ink, fontWeight: '800' },
+  demoHeading: { width: '100%', maxWidth: 1000, alignItems: 'center', borderTopWidth: 1, borderColor: colors.line, paddingTop: 30, paddingBottom: 25, gap: 8 },
+  demoTitle: { fontSize: 25, fontWeight: '800', color: colors.ink },
+  subtitle: { fontSize: 15, color: colors.sub, textAlign: 'center', lineHeight: 24 },
   jump: { paddingVertical: 10, alignItems: 'center' },
   jumpLabel: { color: colors.accent, fontWeight: '700', fontSize: 13 },
   storyWrap: { flexShrink: 1, width: '100%', maxWidth: 520 },
@@ -272,7 +289,8 @@ const styles = StyleSheet.create({
   footnote: {
     width: '100%',
     maxWidth: 1000,
-    fontSize: 10.5,
+    textAlign: 'center',
+    fontSize: 12,
     color: colors.faint,
     lineHeight: 16,
     marginTop: 8,

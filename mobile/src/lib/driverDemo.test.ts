@@ -134,13 +134,18 @@ test('the demo responds to sleep and breakfast and never assumes an exception', 
   assert.equal(normal.rec.rest_start_time, '09:50');
   assert.equal(normal.rec.rest_end_time, '10:50');
   assert.equal(normal.rec.compliance?.status, 'compliant');
-  assert.equal(normal.options[0].reason, '運転4時間超');
+  assert.equal(normal.options[0].reason, '休憩後に10分超過');
+  assert.equal(normal.options[0].clock, '08:50');
+  assert.equal(normal.options[0].after, 250);
+  assert.equal(normal.options[2].after, 190);
+  assert.equal(normal.options[2].limitLabel, '基準内');
   assert.equal(normal.options[3].reason, '満車');
   assert.equal(tripScenario(340, '07:00').chosen?.id, 'C');
   assert.equal(tripScenario(400, '06:30').chosen?.id, 'C');
   assert.equal(tripScenario(340, '06:30').rec.outcome, 'replan');
   assert.equal(tripScenario(400, '07:00', sampleStops.map(s => ({...s, spaces: 0}))).chosen, undefined);
-  assert.equal(tripScenario(400, '07:00', sampleStops.map(s => ({...s, incidents: s.id === 'C' ? 0 : 2}))).chosen?.id, 'C');
+  assert.equal(tripScenario(400, '07:00', sampleStops.map(s => ({...s, spaces: s.id === 'C' ? 99 : 1}))).chosen?.id, 'D');
+  assert.equal(tripScenario(400, '07:00', sampleStops.map(s => ({...s, spaces: s.id === 'D' ? 0 : 1}))).chosen?.id, 'C');
 });
 
 test('replaying a different scenario does not collide with the previous synthetic break', () => {
