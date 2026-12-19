@@ -36,7 +36,7 @@
   - `narrow` 320×700（端末枠 300×620）
   - 確認項目: 乗務開始画面／おすすめ画面／条件変更オーバーレイ／dirty／再計算（A）／replan（確定ボタン無効）／確定後地図／再生バー（端末枠外上部にあり枠内にはない・速度 8× で時刻進行）／記録タブ／手入力フォーム／センサー記録後の各状態で、端末内スクロールなし・枠外はみ出しなし・オーバーレイ内クリップなし・確定前に地図なし・確定後に地図あり・「運行プレビュー」「走行デモを再生」非表示・コンソールエラー 0。最終確認は `verify-driver-ux4.cjs`。
   - スクリーンショット: `C:\Users\kojim\AppData\Local\Temp\opencode\restpilot-shots\uxfix3-*.png`。
-- コミット `e382428` として `origin/main` へ Push 済み。未デプロイ。公開中の `https://ryumakojima.com/restpilot/` は旧 UI のまま。
+- コミット `e382428` として `origin/main` へ Push 済み。Worker `restpilot-subpath` version `211f4709-0ed4-447b-9a36-c47eb8d66bd1` としてデプロイ済み。
 
 ### 決定事項
 
@@ -155,12 +155,12 @@ npm.cmd run export:web    # -> 成功
 - **DB**: `backend/restpilot.db` は 2026-12-19 のスキーマで作り直して再シード済み（企業=1 ドライバー=2 車両=2 計画=1 休憩記録=1、サンプル計画は `demo-02` のみ、`demo-02` は compliance=violation）。Git 無視対象。
 - **サーバー**: バックエンド・Web 静的サーバーとも停止済み。
 - **ドキュメント**: `docs/SPEC.md`（2.6、ドライバー端末 UI 修正を反映）、`docs/regulatory-notes.md`（新規）、`docs/how-to-use.md`、`docs/README.md`、`README.md`、`READMEAI.txt`、`PROBLEMS.md`（P-01〜P-22）を 2026-12-19 時点に更新済み（コミット・Push 済み）。`docs/restpilot-v2-spec-proposal-poc.pdf` は v2.3・12 ページの前版のまま（2026-12-19 の夜間・compliance・UI 修正は未反映）。Excel は変更なし。
-- **静的デモ**: `https://ryumakojima.com/restpilot/` に 2026-12-19 時点の旧ビルドをデプロイ済み（Worker `restpilot-subpath` version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`、DNS 変更なし）。入口・`/driver`・`/fleet`・`/simulation` が 200、配信バンドルに `exception_required`・`service_date` を含むことを確認。ドライバー端末 UI 修正は未デプロイ。`https://restpilot-v2.pages.dev` は Cloudflare Pages の旧デプロイ。
+- **静的デモ**: `https://ryumakojima.com/restpilot/` にドライバー端末 UI 修正を含む 2026-12-19 時点のビルドをデプロイ済み（Worker `restpilot-subpath` version `211f4709-0ed4-447b-9a36-c47eb8d66bd1`、DNS 変更なし）。`/restpilot/driver` が 200 で新しい `__common-ed731539a1fe8385474263eefc4a4b2b.js` を参照することを確認。`https://restpilot-v2.pages.dev` は Cloudflare Pages の旧デプロイ。
 - **既知の問題**: `PROBLEMS.md` に P-01〜P-22。P-01/P-02/P-03/P-08 は `RESOLVED`、P-17 は一次情報の一部確認済み・専門家レビュー待ち、P-21（選定機器・補助金）と P-22（タクシー仮眠直後）を追加（要確認）。P-11 のテスト件数を更新（バックエンド 126・モバイル 37）。
 
 ## 未解決事項・次の優先順位
 
-1. **ドライバー端末 UI 修正のコミット・Push・デプロイ**: コミット・Push 完了（`e382428`、`origin/main`）。デプロイは未実施。夜間・compliance 分（`d13a3bb`）とそのドキュメント（`72eeb18`）も Push 済み。
+1. **ドライバー端末 UI 修正のコミット・Push・デプロイ**: 完了（`e382428` を `origin/main` へ Push、Worker `restpilot-subpath` version `211f4709-0ed4-447b-9a36-c47eb8d66bd1` をデプロイ済み）。夜間・compliance 分（`d13a3bb`）とそのドキュメント（`72eeb18`）も Push 済み。
 2. **労務専門家レビュー（P-17）**: 改善基準告示の適用解釈・RestPilot の compliance の位置づけ・430 例外の扱いについて 1 回レビューを受ける。論点は `docs/regulatory-notes.md`。
 3. **タクシー仮眠直後問題（P-22）**: 京王自動車 2609-07 等の事例整理と運転者インタビュー（仮眠前後の確認・休憩可否の阻害要因）。質問項目とログテンプレートは `docs/regulatory-notes.md`。トラックの固定区間休憩計画とは切り分ける。
 4. **過労運転防止選定機器・補助金（P-21）**: 国交省の選定要件と現行機能のギャップ（enstem は認定済み）、補助金要件を整理し、パートナー／事業判断を行う。

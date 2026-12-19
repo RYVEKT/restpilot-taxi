@@ -58,8 +58,8 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
   `npx eslint src`・型チェック合格、Web エクスポート成功。2026-12-19 にドライバー端末 UI を固定非スクロール化し、
   確定前は地図を出さないフロー・端末枠外上部のコンパクト再生バー（1×/8×/32×）・履歴ページャーへ変更（コミット・Push 済み）。
   ローカル HTTPS 静的版で desktop/laptop/最小幅 300×620 の 3 サイズを Playwright 確認（スクロール・はみ出しなし、コンソールエラー 0）。
-  静的デモは https://ryumakojima.com/restpilot/ に 2026-12-19 時点の旧ビルドをデプロイ済み（Worker `restpilot-subpath` version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`、新 UI は未デプロイ）。
-  直近のコミットは `e382428`（ドライバー端末 UI 修正、`origin/main` へ Push 済み）。新 UI のデプロイは未実施。
+  静的デモは https://ryumakojima.com/restpilot/ に新 UI を含むビルドをデプロイ済み（Worker `restpilot-subpath` version `211f4709-0ed4-447b-9a36-c47eb8d66bd1`）。
+  直近のコミットは `e382428`（ドライバー端末 UI 修正、`origin/main` へ Push 済み）。新 UI はデプロイ済み。
   公開は既存ドメイン配下の Worker `restpilot-subpath`（route `ryumakojima.com/restpilot*`）で行っており、DNS 追加は不要。
   旧 Cloudflare Pages プロジェクト（`restpilot-v2`、`https://restpilot-v2.pages.dev`）は前のデプロイとして残っている。
 

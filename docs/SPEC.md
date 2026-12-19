@@ -144,7 +144,7 @@
 - API 接続先（モバイル）: `EXPO_PUBLIC_API_URL` → 未設定なら Expo の `hostUri` から推定 → 既定 `http://127.0.0.1:8000`。ただし `https` 配信かつ `EXPO_PUBLIC_API_URL` 未設定の場合は `OFFLINE_ONLY`（API リクエストなし、端末内モックのみ）
 - 静的デモ公開（現行）: 既存ドメインの Cloudflare Worker `restpilot-subpath`（route `ryumakojima.com/restpilot*`）へ `mobile/dist/restpilot/` を配信する。ビルドは `npm.cmd run export:subpath`、デプロイは `npx.cmd wrangler deploy --config hosting/wrangler.jsonc`（バックエンド・DB は公開しない）。旧 Cloudflare Pages 方式（`restpilot-v2.pages.dev`）は `docs/deploy-cloudflare-pages.md` に参考として残す
 - バックエンドは `backend/` ディレクトリで起動する前提（既定 DB パスが相対パスのため）
-- 公開 Web デモ: `https://ryumakojima.com/restpilot/`（2026-12-19 デプロイ済み、Worker version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`）。`mobile/dist/restpilot/` の静的配信のみで、FastAPI バックエンドは公開しない（`/driver`・`/fleet` はオフラインモック動作、`/simulation` はクライアント完結で動作）
+- 公開 Web デモ: `https://ryumakojima.com/restpilot/`（2026-12-19 デプロイ済み、Worker version `211f4709-0ed4-447b-9a36-c47eb8d66bd1`）。`mobile/dist/restpilot/` の静的配信のみで、FastAPI バックエンドは公開しない（`/driver`・`/fleet` はオフラインモック動作、`/simulation` はクライアント完結で動作）
 
 ### 3.3 認証（デモ用）と権限
 
@@ -1246,7 +1246,7 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 | モバイル型チェック | `mobile/` で `npm.cmd run typecheck` | 通過 |
 | モバイルテスト | `mobile/` で `npm.cmd test` | **37 passed**（planner 13 + simulation 12 + offline 5 + driverDemo 5 + driverJourney 2） |
 | Web ビルド | `mobile/` で `npm.cmd run export:web` | 成功（`mobile/dist/`） |
-| サブパスビルド・公開デプロイ（2026-12-19） | `mobile/` で `npm.cmd run export:subpath` → `npx.cmd wrangler deploy --config hosting/wrangler.jsonc` | 成功（Worker `restpilot-subpath` version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`）。`/restpilot/`・`/restpilot/driver`・`/restpilot/fleet`・`/restpilot/simulation` が 200、配信バンドルに `exception_required`・`service_date` を含むことを確認 |
+| サブパスビルド・公開デプロイ（2026-12-19、ドライバー端末 UI 修正を含む最新） | `mobile/` で `npm.cmd run export:subpath` → `npx.cmd wrangler deploy --config hosting/wrangler.jsonc` | 成功（Worker `restpilot-subpath` version `211f4709-0ed4-447b-9a36-c47eb8d66bd1`、7 assets 更新）。`/restpilot/driver` が 200 で新しい `__common-ed731539a1fe8385474263eefc4a4b2b.js` を参照することを確認 |\n| サブパスビルド・公開デプロイ（前回 2026-12-19、夜間・compliance 分） | 同上 | 成功（Worker `restpilot-subpath` version `93e3ac43-22db-47a9-bfd5-bdce76a957e9`）。`/restpilot/`・`/restpilot/driver`・`/restpilot/fleet`・`/restpilot/simulation` が 200、配信バンドルに `exception_required`・`service_date` を含むことを確認 |
 | 実ブラウザ確認（前回 2026-12-18、今回の変更後は未再実施） | ローカル API + 静的配信で Playwright（Chrome、リポジトリ外の一時スクリプト） | 画面遷移・提案・保存・実績記録・replan・配車ダッシュボード、運行シミュレーション（再生で時計が進む、CO2 高値警告、温度低下警告、到着、ホーム/配車からの遷移、モバイル幅での横スクロールなし）を確認。ルート最適化（初期 A → B空きありで計算 → 計算中オーバーレイ → 最適化しました → Bルート・07:50〜08:50 → 渋滞+11分で Aへ → 目標90分・C空きありで Cルート・08:25〜09:55・13:30着 → 候補なしで replan 警告・前回Cルート保持、モバイル幅）も確認。コンソールエラー 0 |
 | 静的デモ（HTTPS 模擬、前回 2026-12-18） | 自己署名 HTTPS で `mobile/dist/` を配信し Playwright（一時スクリプト `verify-static-https.cjs`） | `OFFLINE_ONLY` 動作: API リクエスト 0（`:8000`・`/health` なし）、バッジ「オフライン」、`/`・`/simulation`・`/driver?id=demo-01`・`/fleet` の直リンクが 200、コンソールエラー 0。`mobile/dist/_redirects` に SPA フォールバックを確認 |
 | ドライバー端末 UI 修正（静的 HTTPS 配信、2026-12-19） | 自己署名 HTTPS で `mobile/dist/` を配信し Playwright（一時スクリプト `verify-driver-ux4.cjs`、Chrome） | `desktop`（1280×800）・`laptop`（1366×700）・`narrow`（320×700、端末枠 300×620）の 3 サイズで全確認 PASS: 乗務開始画面・おすすめ画面・条件変更オーバーレイ・条件変更後（dirty）・再計算（A）・replan・確定済み画面・再生バー（8×で時刻進行）・記録タブ・手入力フォーム・センサー記録後の全状態で、端末内スクロールなし・枠外はみ出しなし・オーバーレイ内クリップなし・確定前に地図なし・確定後に地図表示・再生バーが端末枠外上部にあり枠内にないこと・「運行プレビュー」「走行デモを再生」非表示、replan 時は確定ボタン無効、コンソールエラー 0。`npx eslint src`・`npm.cmd run typecheck`・`npm.cmd test`（37 件）も合格 |
