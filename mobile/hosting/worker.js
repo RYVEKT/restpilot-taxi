@@ -11,7 +11,7 @@ export default {
       return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
     }
     url.pathname = url.pathname.slice('/restpilot'.length);
-    if (['/', '/driver', '/fleet', '/simulation'].includes(url.pathname.replace(/\/$/, '') || '/')) {
+    if (['/', '/driver', '/fleet', '/simulation', '/sensors'].includes(url.pathname.replace(/\/$/, '') || '/')) {
       url.pathname = '/index.html';
     }
     return env.ASSETS.fetch(new Request(url, request));

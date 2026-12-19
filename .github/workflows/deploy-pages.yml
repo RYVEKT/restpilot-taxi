@@ -48,3 +48,14 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: mobile
           command: pages deploy dist --project-name=restpilot-v2 --branch=main
+
+      - name: Build demo for ryumakojima.com/restpilot
+        run: npm run export:subpath
+
+      - name: Deploy RestPilot Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: mobile
+          command: deploy --config hosting/wrangler.jsonc
