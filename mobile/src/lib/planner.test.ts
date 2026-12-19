@@ -21,7 +21,7 @@ test('standard scenario selects B with rest timing and arrival', () => {
   assert.equal(rec.selected_stop, 'B');
   assert.equal(rec.rest_start_time, '08:50');
   assert.equal(rec.rest_end_time, '09:50');
-  assert.equal(rec.estimated_arrival_time, '11:20');
+  assert.equal(rec.estimated_arrival_time, '14:00');
   assert.equal(rec.delivery_conflict, false);
   assert.ok(rec.reasons.length >= 2);
   assert.equal(rec.alternatives.find((a) => a.stop_id === 'B')?.status, 'selected');
@@ -33,7 +33,7 @@ test('uncertain B falls back to A', () => {
   assert.equal(rec.outcome, 'ok');
   assert.equal(rec.selected_stop, 'A');
   assert.equal(rec.rest_start_time, '08:20');
-  assert.equal(rec.estimated_arrival_time, '11:20');
+  assert.equal(rec.estimated_arrival_time, '14:00');
 });
 
 test('full B and uncertain A has no candidate', () => {
@@ -72,6 +72,6 @@ test('mock eta is clearly synthetic and respects scenario delay', () => {
   const eta = mockEta(11);
   assert.equal(eta.is_mock, true);
   assert.equal(eta.delay_minutes, 11);
-  assert.equal(eta.traffic_minutes, 151);
+  assert.equal(eta.traffic_minutes, 311);
   assert.equal(mockEta(999).delay_minutes, 60);
 });

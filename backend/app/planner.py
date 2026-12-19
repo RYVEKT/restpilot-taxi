@@ -14,8 +14,8 @@ from .schemas import ParkingStatus, PlannerRequest
 from .timeutils import MINUTES_PER_DAY, format_hhmm, parse_hhmm
 
 ROUTE_FROM = "東京（デモ出発地）"
-ROUTE_TO = "静岡（デモ目的地）"
-TOTAL_FREE_FLOW_MINUTES = 140
+ROUTE_TO = "岐阜羽島IC（デモ目的地）"
+TOTAL_FREE_FLOW_MINUTES = 300
 
 
 @dataclass(frozen=True)
@@ -37,9 +37,9 @@ class StopEvaluation:
 
 
 STOPS: tuple[Stop, ...] = (
-    Stop("A", "A地点（デモ）", 20),
-    Stop("B", "B地点（デモ）", 50),
-    Stop("C", "C地点（デモ）", 85),
+    Stop("A", "港北PA（下り・デモ）", 20),
+    Stop("B", "海老名SA（下り・デモ）", 50),
+    Stop("C", "足柄SA（下り・デモ）", 85),
 )
 STOPS_BY_ID: dict[str, Stop] = {stop.id: stop for stop in STOPS}
 

@@ -124,7 +124,7 @@ export function SimulationMap({
       height="100%"
       viewBox={`0 0 ${MAP_VIEWBOX.width} ${MAP_VIEWBOX.height}`}
       preserveAspectRatio="xMidYMid meet"
-      accessibilityLabel={`東京から静岡までの合成ルートマップ（${restStop.id}地点で休憩）`}
+      accessibilityLabel={`東京から岐阜羽島ICまでの合成ルートマップ（${restStop.id}地点で休憩）`}
     >
       <Rect x={0} y={0} width={MAP_VIEWBOX.width} height={MAP_VIEWBOX.height} fill={MAP_LAND} />
 
@@ -231,7 +231,7 @@ export function SimulationMap({
         strokeWidth={3}
       />
       <SvgText x={706} y={251} textAnchor="middle" fontSize={15.5} fontWeight="800" fill={colors.ink}>
-        静岡
+        岐阜羽島IC
       </SvgText>
       <SvgText x={706} y={268} textAnchor="middle" fontSize={11} fontWeight="600" fill={colors.sub}>
         {`${timeline.arrivalClock} 到着予定`}

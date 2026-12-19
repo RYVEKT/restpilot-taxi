@@ -27,7 +27,7 @@ export function DeviceFrame({
       >
         <View style={styles.screen}>
           <View style={styles.statusBar}>
-            <Text style={styles.statusTime}>8:00</Text>
+            <Text style={styles.statusTime}>DEMO</Text>
             <View style={styles.island} />
             <Text style={styles.statusIcons}>5G  ●●●</Text>
           </View>

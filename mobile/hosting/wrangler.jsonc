@@ -1,0 +1,13 @@
+{
+  "name": "restpilot-subpath",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-18",
+  "workers_dev": false,
+  "routes": [{ "pattern": "ryumakojima.com/restpilot*", "zone_name": "ryumakojima.com" }],
+  "assets": {
+    "directory": "../dist/restpilot",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none"
+  }
+}

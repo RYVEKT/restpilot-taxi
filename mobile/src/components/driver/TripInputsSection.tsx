@@ -111,7 +111,7 @@ export function TripInputsSection({
         <View style={styles.routeNoteBox}>
           <Icon name="route" size={15} color={colors.sub} strokeWidth={2} />
           <Text style={styles.routeNote}>
-            デモ区間：東京 → 静岡（休憩なし {FREE_FLOW_MINUTES}分） ・ 停車候補 A / B / C
+            デモ区間：東京 → 岐阜羽島IC（休憩なし {FREE_FLOW_MINUTES}分） ・ 停車候補 A / B / C
           </Text>
         </View>
       </Card>

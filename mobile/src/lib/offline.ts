@@ -39,7 +39,7 @@ export const OFFLINE_VEHICLES: Record<DriverId, VehicleInfo> = {
     telematics_source: '車載テレマティクス（モック）',
     telemetry: {
       captured_at: capturedAt,
-      location_label: 'B地点（デモ）付近',
+      location_label: '海老名SA（下り・デモ）付近',
       stop_id: 'B',
       speed_kmh: 0,
       ignition_on: false,
@@ -50,7 +50,7 @@ export const OFFLINE_VEHICLES: Record<DriverId, VehicleInfo> = {
       parking_observation: 'available',
       rest_detected: {
         stop_id: 'B',
-        stop_name: 'B地点（デモ）',
+        stop_name: '海老名SA（下り・デモ）',
         start_time: '08:50',
         end_time: '09:50',
         parking_feedback: 'available',
@@ -69,7 +69,7 @@ export const OFFLINE_VEHICLES: Record<DriverId, VehicleInfo> = {
     telematics_source: '車載テレマティクス（モック）',
     telemetry: {
       captured_at: capturedAt,
-      location_label: 'A地点（デモ）付近',
+      location_label: '港北PA（下り・デモ）付近',
       stop_id: 'A',
       speed_kmh: 0,
       ignition_on: false,
@@ -80,7 +80,7 @@ export const OFFLINE_VEHICLES: Record<DriverId, VehicleInfo> = {
       parking_observation: 'available',
       rest_detected: {
         stop_id: 'A',
-        stop_name: 'A地点（デモ）',
+        stop_name: '港北PA（下り・デモ）',
         start_time: '07:25',
         end_time: '08:25',
         parking_feedback: 'available',
@@ -115,12 +115,12 @@ function createSeedPlan(): SavedPlan {
     driver_id: 'demo-02',
     departure_time: '07:00',
     selected_stop: 'A',
-    stop_name: 'A地点（デモ）',
+    stop_name: '港北PA（下り・デモ）',
     stop_minutes_from_start: 20,
     rest_minutes: 60,
     rest_start_time: '07:20',
     rest_end_time: '08:20',
-    estimated_arrival_time: '10:20',
+    estimated_arrival_time: '13:00',
     delay_minutes: 0,
     delivery_conflict: false,
     reasons: [

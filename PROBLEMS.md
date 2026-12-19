@@ -136,8 +136,8 @@
 ### P-11 オフライン・UI・E2E の自動テストがない
 
 - **優先度 / 状態**: 中 / OPEN
-- **場所**: `backend/tests/test_api.py`（66 件）、`backend/tests/test_planner.py`（12 件）、`backend/tests/test_traffic.py`（24 件）、`mobile/src/lib/planner.test.ts`（7 件）、`mobile/src/lib/simulation.test.ts`（12 件）、`mobile/src/lib/offline.test.ts`（3 件）、`mobile/src/lib/driverDemo.test.ts`（5 件）
-- **内容**: 自動テストはバックエンドとモバイルの計算ロジック・オフラインストア（`planner`・`simulation`・`offline`・`driverDemo`、計 27 件）に限られる。`offline.test.ts` はオフラインストアの計画保存・実績記録・配車概要の基本 3 件のみ検証し、`mobile/src/lib/client.ts`（`OFFLINE_ONLY` を含む）、画面コンポーネント、画面遷移、E2E、実機 Android、実際の TomTom API は自動テストされていない。`simulation.test.ts` は `/simulation` の計算ロジック 12 件、`driverDemo.test.ts` は端末デモのモック配車・自動選択 5 件を検証するが、画面描画・アニメーション・操作の自動テストはない。Playwright による画面確認はリポジトリ外の一時スクリプトで手動実施した（`C:\Users\kojim\AppData\Local\Temp\opencode\shoot-restpilot.cjs`・`shoot-simulation.cjs`・`verify-optimizer.cjs`・`verify-static-https.cjs`・`verify-driver-demo.cjs`、2026-12-18 時点）。
+- **場所**: `backend/tests/test_api.py`（66 件）、`backend/tests/test_planner.py`（12 件）、`backend/tests/test_traffic.py`（24 件）、`mobile/src/lib/planner.test.ts`（7 件）、`mobile/src/lib/simulation.test.ts`（12 件）、`mobile/src/lib/offline.test.ts`（3 件）、`mobile/src/lib/driverDemo.test.ts`（5 件）、`mobile/src/lib/driverJourney.test.ts`（2 件）
+- **内容**: 自動テストはバックエンドとモバイルの計算ロジック・オフラインストア（`planner`・`simulation`・`offline`・`driverDemo`・`driverJourney`、計 29 件）に限られる。`offline.test.ts` はオフラインストアの計画保存・実績記録・配車概要の基本 3 件のみ検証し、`mobile/src/lib/client.ts`（`OFFLINE_ONLY` を含む）、画面コンポーネント、画面遷移、E2E、実機 Android、実際の TomTom API は自動テストされていない。`simulation.test.ts` は `/simulation` の計算ロジック 12 件、`driverDemo.test.ts` は端末デモのモック配車・自動選択 5 件を検証するが、画面描画・アニメーション・操作の自動テストはない。Playwright による画面確認はリポジトリ外の一時スクリプトで手動実施した（`C:\Users\kojim\AppData\Local\Temp\opencode\shoot-restpilot.cjs`・`shoot-simulation.cjs`・`verify-optimizer.cjs`・`verify-static-https.cjs`・`verify-driver-demo.cjs`、2026-12-18 時点）。
 - **影響**: UI 変更やオフラインロジックの退行を CI で検出できない。P-01〜P-03 の差異もテストで固定されていない。
 - **対応方針**: オフライン実装の単体テスト、React Native Testing Library 等による画面テスト、Playwright 等の E2E テストをリポジトリ内に追加する。TomTom はモック transport を使うテスト（既存）に加え、必要ならステージングで実 API のスモークテストを行う。
 
@@ -210,7 +210,7 @@
 
 - **優先度 / 状態**: 中 / BY DESIGN（デモ用途）
 - **場所**: `mobile/src/lib/driverDemo.ts`（`DEMO_ASSIGNMENT`・`DEMO_HEALTH_DEVICE`・`legalRestMinutes: 60`）、`mobile/src/components/DriverApp.tsx`、`mobile/src/app/driver.tsx`
-- **内容**: `/driver` の配車情報（運行番号 `RP-204`、東京営業所（デモ）→ 静岡営業所（デモ）、出発 `08:00`、納品期限 `12:00`、車両 `品川 100 あ 12-34` / 車台 `RP2-DEMO-0001`）と、乗務開始時のヘルスデバイス接続（`b.ring G2（モック）`、睡眠 6時間40分、23:10〜05:50）は、クライアント内の固定モックで、実際の配車システム API・Health Connect・実機センサーには接続していない。法定休憩 60 分も画面デモ用の固定値で、法令・会社規定の解釈に基づく計算ではない（画面に「デモ設定・要確認」と表示）。休憩地点の自動選択は `recommendPlan`（`planner.ts`）を合成条件に対して実行している。
+- **内容**: `/driver` の配車情報（運行番号 `RP-204`、東京営業所（デモ）→ 岐阜羽島IC（デモ）、出発 `08:00`、納品期限 `15:00`、車両 `品川 100 あ 12-34` / 車台 `RP2-DEMO-0001`）と、乗務開始時のヘルスデバイス接続（`b.ring G2（モック）`、睡眠 6時間40分、23:10〜05:50）は、クライアント内の固定モックで、実際の配車システム API・Health Connect・実機センサーには接続していない。法定休憩 60 分も画面デモ用の固定値で、法令・会社規定の解釈に基づく計算ではない（画面に「デモ設定・要確認」と表示）。休憩地点の自動選択は `recommendPlan`（`planner.ts`）を合成条件に対して実行している。
 - **影響**: 実運用の配車システム連携・健康データ取得・法令準拠の判断には使えない。睡眠・体調を確認して体調が悪い場合に計画を止める旧画面のゲートは端末デモにはない（注意文のみ）。画面の注記とモック表記を消して実データ連携と誤認させてはならない。
 - **対応方針**: 実配車システム API（認証・運行割当）と Health Connect（端末内取得）の接続設計を行い、法定休憩時間は運行管理者・労務の確認したルールをマスター化する。それまではクライアント内モック・「要確認」注記を維持し、静的デモでは API リクエスト 0 を保つ。
 

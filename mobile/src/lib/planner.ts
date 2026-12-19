@@ -8,14 +8,14 @@ import type {
   StopInfo,
 } from './types';
 
-export const FREE_FLOW_MINUTES = 140;
+export const FREE_FLOW_MINUTES = 300;
 export const ROUTE_FROM = '東京（デモ出発地）';
-export const ROUTE_TO = '静岡（デモ目的地）';
+export const ROUTE_TO = '岐阜羽島IC（デモ目的地）';
 
 export const STOPS: StopInfo[] = [
-  { id: 'A', name: 'A地点（デモ）', minutes_from_start: 20 },
-  { id: 'B', name: 'B地点（デモ）', minutes_from_start: 50 },
-  { id: 'C', name: 'C地点（デモ）', minutes_from_start: 85 },
+  { id: 'A', name: '港北PA（下り・デモ）', minutes_from_start: 20 },
+  { id: 'B', name: '海老名SA（下り・デモ）', minutes_from_start: 50 },
+  { id: 'C', name: '足柄SA（下り・デモ）', minutes_from_start: 85 },
 ];
 
 export function parseClock(value: string): number {

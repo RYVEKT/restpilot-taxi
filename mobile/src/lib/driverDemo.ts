@@ -15,21 +15,21 @@ export const DEMO_HEALTH_DEVICE = {
 export const DEMO_ASSIGNMENT = {
   dispatchNumber: 'RP-204',
   origin: '東京営業所（デモ）',
-  destination: '静岡営業所（デモ）',
+  destination: '岐阜羽島IC（デモ）',
   departureTime: '08:00',
-  deliveryDeadline: '12:00',
+  deliveryDeadline: '15:00',
   legalRestMinutes: 60,
   vehicleType: '大型ウイングトラック',
   plateNumber: '品川 100 あ 12-34',
   chassisNumber: 'RP2-DEMO-0001',
-  routeNote: `東京 → 静岡（合成区間・休憩なし ${FREE_FLOW_MINUTES}分）`,
+  routeNote: `東京 → 岐阜羽島IC（合成区間・休憩なし ${FREE_FLOW_MINUTES}分）`,
   sourceLabel: '配車システム（モック）から自動取得',
 } as const;
 
 export const DRIVER_DEPARTURE_OPTIONS = ['07:00', '08:00', '09:00', '10:00', '11:00'];
 export const DRIVER_REST_TARGET_OPTIONS = [60, 75, 90];
 export const DRIVER_DELAY_OPTIONS = [0, 11, 20];
-export const DRIVER_DEADLINE_OPTIONS: (string | null)[] = [null, '11:00', '12:00'];
+export const DRIVER_DEADLINE_OPTIONS: (string | null)[] = [null, '13:00', '14:00', '15:00'];
 
 export const PARKING_STATUS_OPTIONS: { value: ParkingStatus; label: string }[] = [
   { value: 'available', label: '空きあり' },

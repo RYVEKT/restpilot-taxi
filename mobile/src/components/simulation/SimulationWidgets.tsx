@@ -49,7 +49,7 @@ export function alertFor(snapshot: SimulationSnapshot, timeline: SimulationTimel
     return {
       tone: 'warn',
       tag: '温度',
-      title: '温度を下げましょう',
+      title: '荷室の冷却が必要です',
       detail: `荷室温度が目標範囲（${SIM_TEMP_TARGET.min}〜${SIM_TEMP_TARGET.max}°C）を上回っています。冷凍機を強運転に切り替えました。`,
     };
   }
@@ -67,7 +67,7 @@ export function alertFor(snapshot: SimulationSnapshot, timeline: SimulationTimel
     return {
       tone: 'accent',
       tag: '到着',
-      title: '静岡に到着しました',
+      title: '岐阜羽島ICに到着しました',
       detail: '運行完了。休憩実績（車両センサー・モック）を記録しました。',
     };
   }
@@ -75,7 +75,7 @@ export function alertFor(snapshot: SimulationSnapshot, timeline: SimulationTimel
     return {
       tone: 'accent',
       tag: '温度',
-      title: '今の温度は最適です',
+      title: '荷室はデモ設定範囲内です',
       detail: `荷室温度は目標範囲（${SIM_TEMP_TARGET.min}〜${SIM_TEMP_TARGET.max}°C）内です。`,
     };
   }
@@ -163,7 +163,7 @@ export function TempSensorCard({
             color={high ? colors.warn : colors.accent}
             strokeWidth={2.2}
           />
-          <Eyebrow>荷室温度</Eyebrow>
+          <Eyebrow>荷室温度（冷蔵貨物用）</Eyebrow>
         </View>
         <Badge
           label={high ? '要調整' : '最適'}
@@ -178,10 +178,10 @@ export function TempSensorCard({
         <Text style={styles.metricUnit}>°C</Text>
       </View>
       <Text style={[styles.sensorStatus, high && { color: colors.warn }]}>
-        {high ? '温度を下げましょう' : '今の温度は最適です'}
+        {high ? '荷室の冷却が必要です' : '荷室はデモ設定範囲内です'}
       </Text>
       <Text style={styles.sensorMeta}>
-        目標 {SIM_TEMP_TARGET.min}〜{SIM_TEMP_TARGET.max}°C ・ 冷凍機 {snapshot.reeferLevel}運転
+        貨物用の仮設定 {SIM_TEMP_TARGET.min}〜{SIM_TEMP_TARGET.max}°C ・ 冷凍機 {snapshot.reeferLevel}運転。運転席の適温ではありません
       </Text>
       <SensorGauge
         leftLabel="0°C"
@@ -406,7 +406,7 @@ export function SummaryCard({
               : 'なし（合成条件）'
           }
         />
-        <InsetRow label="到着予定" value={`${timeline.arrivalClock} 静岡（デモ目的地）`} last />
+        <InsetRow label="到着予定" value={`${timeline.arrivalClock} 岐阜羽島IC（デモ目的地）`} last />
       </InsetGroup>
 
       <Text style={[styles.summarySection, { marginTop: 18 }]}>車両センサー（モック）</Text>

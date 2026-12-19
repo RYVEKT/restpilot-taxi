@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
+  AccessibilityInfo,
+  Animated,
+  AppState,
   ActivityIndicator,
   Pressable,
   ScrollView,
@@ -8,7 +11,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { RouteStrip } from '@/components/RouteStrip';
+import { journeyFrame } from '@/lib/driverJourney';
+import { JourneyControls, JourneyStatus } from '@/components/DriverJourneyControls';
+import { TourControls, TourTarget } from '@/components/DriverTour';
+import { DriverRestMap } from '@/components/DriverRestMap';
 import { Badge, BrandMark, Btn, Bullet, Card, Divider, Eyebrow, Hint } from '@/components/ui';
 import { getHistory, getMyVehicle, recordRest, savePlan } from '@/lib/client';
 import {
@@ -44,6 +50,8 @@ type Stage = 'boarding' | 'health' | 'dispatch' | 'optimizing' | 'ready';
 type Tab = 'trip' | 'record';
 type OptimizeStatus = 'optimized' | 'dirty' | 'calculating' | 'replan';
 type BootState = 'pending' | 'active' | 'done';
+
+let tourDismissed = false;
 
 const SLEEP_LABEL = formatDuration(DEMO_HEALTH_DEVICE.sleepMinutes);
 const DEFAULT_DRIVER_REQUEST = requestFromAssignment();
@@ -173,6 +181,75 @@ export function DriverApp() {
   const [restError, setRestError] = useState<string | null>(null);
   const [restSaving, setRestSaving] = useState(false);
 
+  const [tourStep, setTourStep] = useState<number | null>(() => tourDismissed ? null : 0);
+  const [elapsed, setElapsed] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const contentRef = useRef<ComponentRef<typeof View>>(null);
+  const tourRefs = useRef<(ComponentRef<typeof View> | null)[]>([]);
+  const [fade] = useState(() => new Animated.Value(1));
+  const frame = journeyFrame(activeRec, elapsed);
+  const running = playing && tab === 'trip' && tourStep === null && optimizeStatus === 'optimized' && elapsed < frame.total;
+
+  function closeTour() { tourDismissed = true; setTourStep(null); }
+  function changeTour(step: number) { setPlaying(false); setTab('trip'); setTourStep(step); }
+  function focusTarget(index: number) {
+    const content = contentRef.current;
+    if (content) tourRefs.current[index]?.measureLayout(content, (_x, y) => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: !reduceMotion });
+    }, () => {});
+  }
+  function switchTab(next: Tab) {
+    setPlaying(false);
+    closeTour();
+    setTab(next);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }
+  function playJourney() {
+    closeTour();
+    if (elapsed >= frame.total) setElapsed(0);
+    setPlaying(!running);
+  }
+
+  useEffect(() => {
+    let live = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((value) => { if (live) setReduceMotion(value); });
+    const motion = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    const app = AppState.addEventListener('change', (state) => { if (state !== 'active') setPlaying(false); });
+    return () => { live = false; motion.remove(); app.remove(); };
+  }, []);
+
+  useEffect(() => {
+    if (!running) return;
+    let last = Date.now();
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const delta = Math.min(200, now - last);
+      last = now;
+      setElapsed((value) => Math.min(frame.total, value + delta / 60000 * frame.total));
+    }, 60);
+    return () => clearInterval(timer);
+  }, [running, frame.total]);
+
+  useEffect(() => {
+    fade.setValue(reduceMotion ? 1 : 0.35);
+    const animation = Animated.timing(fade, { toValue: 1, duration: reduceMotion ? 0 : 320, useNativeDriver: false });
+    animation.start();
+    return () => animation.stop();
+  }, [stage, tab, reduceMotion, fade]);
+
+  useEffect(() => {
+    if (stage !== 'ready' || tourStep === null) return;
+    const timer = setTimeout(() => {
+      const content = contentRef.current;
+      if (content) tourRefs.current[tourStep]?.measureLayout(content, (_x, y) => {
+        scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: !reduceMotion });
+      }, () => {});
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [stage, tourStep, reduceMotion]);
+
   const bootTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const optimizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -231,13 +308,14 @@ export function DriverApp() {
           setStage('ready');
           void loadHistory();
           void loadVehicle();
-        }, 420);
-      }, 480);
-    }, 420);
+        }, 1100);
+      }, 1100);
+    }, 1100);
   }
 
   function applyDraft(next: PlanRequest) {
     if (optimizeStatus === 'calculating') return;
+    setPlaying(false);
     setDraft(next);
     setReplanRec(null);
     setFreshlyOptimized(false);
@@ -258,6 +336,8 @@ export function DriverApp() {
       if (result.outcome === 'ok' && result.selected_stop) {
         setActiveRequest(requested);
         setActiveRec(result);
+        setElapsed(0);
+        setPlaying(false);
         setDraft(requested);
         setOptimizeStatus('optimized');
         setFreshlyOptimized(true);
@@ -294,7 +374,11 @@ export function DriverApp() {
       setActualEnd(plan.rest_end_time);
       setFeedback('available');
       setRestError(null);
-      setTab('record');
+      closeTour();
+      setElapsed(0);
+      setPlaying(!reduceMotion);
+      setTab('trip');
+      setTimeout(() => focusTarget(0), 100);
       await Promise.all([loadHistory(), loadVehicle()]);
     } catch (err) {
       setPlanError(errorMessage(err));
@@ -395,7 +479,7 @@ export function DriverApp() {
 
         {stage === 'boarding' ? (
           <>
-            <View style={styles.bootCenter}>
+            <Animated.View style={[styles.bootCenter, { opacity: fade }]}>
               <Eyebrow>DRIVER APP ・ DEMO</Eyebrow>
               <Text style={styles.bootTitle}>乗務を開始して、{'\n'}きょうの休憩を計画する。</Text>
               <Text style={styles.bootLead}>
@@ -418,7 +502,7 @@ export function DriverApp() {
                   detail="渋滞と駐車場の空き状況から提案"
                 />
               </View>
-            </View>
+            </Animated.View>
             <Btn
               testID="start-shift-button"
               label="乗務を開始する"
@@ -428,7 +512,7 @@ export function DriverApp() {
             <Text style={styles.bootPrivacy}>{DEMO_HEALTH_DEVICE.privacyNote}</Text>
           </>
         ) : (
-          <View style={styles.bootCenter}>
+          <Animated.View style={[styles.bootCenter, { opacity: fade }]}>
             <Eyebrow>乗務開始</Eyebrow>
             <Text style={styles.bootTitle}>きょうの運行を準備しています</Text>
             <View style={styles.bootList}>
@@ -458,7 +542,7 @@ export function DriverApp() {
                 detail={stage === 'optimizing' ? '渋滞と駐車場の空き状況を確認中…' : '計算待ち'}
               />
             </View>
-          </View>
+          </Animated.View>
         )}
       </View>
     );
@@ -475,11 +559,15 @@ export function DriverApp() {
 
   return (
     <View style={styles.root}>
+      <TourControls step={tourStep} onChange={changeTour} onClose={closeTour} onRestart={() => changeTour(0)} />
+      <JourneyStatus frame={frame} running={running} recording={tab === 'record'} />
       <ScrollView
+        ref={scrollRef}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
+        <Animated.View style={{ opacity: fade }}><View ref={contentRef} collapsable={false}>
         {tab === 'trip' ? (
           <>
             <View style={styles.appHeader}>
@@ -495,6 +583,16 @@ export function DriverApp() {
               <Text style={styles.sourceText}>{DEMO_ASSIGNMENT.sourceLabel}</Text>
             </View>
 
+            <TourTarget index={0} active={tourStep === 0} targetRef={(node) => { tourRefs.current[0] = node; }}>
+              <DriverRestMap selectedStop={activeRec.selected_stop} startTime={activeRec.rest_start_time}
+                endTime={activeRec.rest_end_time} restMinutes={activeRec.rest_minutes}
+                current={optimizeStatus === 'optimized'} journey={frame} />
+              {planSavedForActive && <Text style={styles.journeySaved}>✓ 計画を確定しました。この地図で運行を再生します。</Text>}
+              <JourneyControls frame={frame} running={running} disabled={optimizeStatus !== 'optimized'}
+                onPlay={playJourney} onReset={() => { setElapsed(0); setPlaying(false); }}
+                onSeek={(minute) => { closeTour(); setElapsed(minute); setPlaying(false); }}
+                canRecord={planSavedForActive} onRecord={() => switchTab('record')} />
+            </TourTarget>
             <Card style={styles.infoCard}>
               <View style={styles.dispatchHead}>
                 <View style={{ flex: 1 }}>
@@ -547,6 +645,7 @@ export function DriverApp() {
               </Text>
             </Card>
 
+            <TourTarget index={1} active={tourStep === 1} targetRef={(node) => { tourRefs.current[1] = node; }}>
             <View style={styles.healthStrip} testID="health-summary">
               <View style={styles.checkCircle}>
                 <Text style={styles.checkText}>✓</Text>
@@ -559,6 +658,8 @@ export function DriverApp() {
                 </Text>
               </View>
             </View>
+
+            </TourTarget>
 
             <View style={styles.sectionHead}>
               <Text style={styles.sectionTitle}>休憩計画</Text>
@@ -642,10 +743,9 @@ export function DriverApp() {
                   <Eyebrow>おすすめの休憩</Eyebrow>
                   <Text style={styles.stopTitle}>{activeRec.stop_name}</Text>
                 </View>
-                <Badge label="空き確認済み" tone="accent" />
+                <Badge label="空きあり（デモ）" tone="accent" />
               </View>
 
-              <RouteStrip selectedStop={activeRec.selected_stop} />
 
               <View style={styles.timeTable}>
                 <View style={styles.timeRow}>
@@ -693,6 +793,7 @@ export function DriverApp() {
                 </View>
               ) : null}
 
+              <TourTarget index={2} active={tourStep === 2} targetRef={(node) => { tourRefs.current[2] = node; }}>
               {planSavedForActive ? (
                 <View style={styles.savedBox}>
                   <Badge label="計画を確定しました" tone="accent" />
@@ -704,7 +805,7 @@ export function DriverApp() {
                     testID="go-record-button"
                     label="実績の記録へ"
                     variant="secondary"
-                    onPress={() => setTab('record')}
+                    onPress={() => switchTab('record')}
                     style={{ marginTop: 12 }}
                   />
                 </View>
@@ -724,6 +825,8 @@ export function DriverApp() {
                   ) : null}
                 </>
               )}
+
+              </TourTarget>
 
               {optimizeStatus === 'calculating' ? (
                 <View style={styles.calculatingOverlay} testID="driver-calculating-overlay">
@@ -925,6 +1028,9 @@ export function DriverApp() {
                       {recordPlan.vehicle ? ` ・ ${recordPlan.vehicle.plate_number}` : ''}
                     </Text>
 
+                    <DriverRestMap selectedStop={recordPlan.selected_stop} startTime={recordPlan.rest_start_time}
+                      endTime={recordPlan.rest_end_time} restMinutes={recordPlan.rest_minutes} />
+
                     <View
                       style={[
                         styles.sensorBox,
@@ -1080,7 +1186,7 @@ export function DriverApp() {
                 <Btn
                   label="きょうの運行へ"
                   variant="secondary"
-                  onPress={() => setTab('trip')}
+                  onPress={() => switchTab('trip')}
                   style={{ marginTop: 12 }}
                 />
               </Card>
@@ -1163,6 +1269,7 @@ export function DriverApp() {
             </Text>
           </>
         )}
+        </View></Animated.View>
       </ScrollView>
 
       <View style={styles.tabBar}>
@@ -1170,7 +1277,7 @@ export function DriverApp() {
           testID="tab-trip"
           accessibilityRole="tab"
           accessibilityState={{ selected: tab === 'trip' }}
-          onPress={() => setTab('trip')}
+          onPress={() => switchTab('trip')}
           style={styles.tabItem}
         >
           <View style={[styles.tabIndicator, tab === 'trip' && styles.tabIndicatorActive]} />
@@ -1180,7 +1287,7 @@ export function DriverApp() {
           testID="tab-record"
           accessibilityRole="tab"
           accessibilityState={{ selected: tab === 'record' }}
-          onPress={() => setTab('record')}
+          onPress={() => switchTab('record')}
           style={styles.tabItem}
         >
           <View style={[styles.tabIndicator, tab === 'record' && styles.tabIndicatorActive]} />
@@ -1193,6 +1300,7 @@ export function DriverApp() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  journeySaved: { fontSize: 12, lineHeight: 19, color: colors.accent, paddingHorizontal: 10, fontWeight: '700' },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 26 },
 

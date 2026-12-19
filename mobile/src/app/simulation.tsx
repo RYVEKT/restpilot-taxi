@@ -31,7 +31,7 @@ import {
   TopNavBar,
 } from '@/components/ui';
 import { checkHealth, useApiMode } from '@/lib/client';
-import { formatClock } from '@/lib/planner';
+import { FREE_FLOW_MINUTES, formatClock } from '@/lib/planner';
 import {
   DEFAULT_SIM_CONDITIONS,
   DEFAULT_SIM_TIMELINE,
@@ -229,7 +229,7 @@ function OptimizerPanel({
           <Text style={styles.optimizerSummary}>
             {recommendation.selected_stop}地点で{recommendation.rest_minutes}分休憩（
             {recommendation.rest_start_time}〜{recommendation.rest_end_time}）→{' '}
-            {recommendation.estimated_arrival_time} 静岡到着
+            {recommendation.estimated_arrival_time} 岐阜羽島IC到着
           </Text>
           <Text style={styles.optimizerFormula}>
             到着枠 = 目標{optimization.conditions.restTargetMinutes}分 − 早め0分 − 渋滞
@@ -406,7 +406,7 @@ export default function SimulationScreen() {
   const elapsedClock = formatClock(SIM_START_MINUTE + snapshot.simMinute);
   const phaseStartClock = (minute: number) => formatClock(SIM_START_MINUTE + minute);
   const totalClock = activeTimeline.arrivalClock;
-  const heroNote = `${activeTimeline.departureClock} 東京出発 → ${activeTimeline.restStop}地点で${activeTimeline.restMinutes}分休憩 → ${activeTimeline.arrivalClock} 静岡到着（合成シナリオ）`;
+  const heroNote = `${activeTimeline.departureClock} 東京出発 → ${activeTimeline.restStopName}で${activeTimeline.restMinutes}分休憩 → ${activeTimeline.arrivalClock} 岐阜羽島IC到着（合成シナリオ）`;
 
   function goHome() {
     if (router.canGoBack()) router.back();
@@ -528,7 +528,7 @@ export default function SimulationScreen() {
           <View style={styles.mapHeader}>
             <View>
               <Eyebrow>ROUTE MAP</Eyebrow>
-              <Text style={styles.cardTitle}>東京 → 静岡（合成ルート）</Text>
+              <Text style={styles.cardTitle}>東京 → 岐阜羽島IC（合成ルート）</Text>
             </View>
             <Badge
               label={
@@ -576,7 +576,7 @@ export default function SimulationScreen() {
             </View>
             <View style={styles.mapStat}>
               <Text style={styles.mapStatLabel}>走行時間</Text>
-              <Text style={styles.mapStatValue}>{Math.round(snapshot.travelMinute)} / 140 分</Text>
+              <Text style={styles.mapStatValue}>{Math.round(snapshot.travelMinute)} / {FREE_FLOW_MINUTES} 分</Text>
             </View>
             <View style={styles.mapStat}>
               <Text style={styles.mapStatLabel}>速度</Text>

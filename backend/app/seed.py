@@ -37,7 +37,7 @@ SAMPLE_PARKING = {"A": "available", "B": "uncertain", "C": "full"}
 SAMPLE_ACTUAL_START = "07:25"
 SAMPLE_ACTUAL_END = "08:25"
 SAMPLE_PARKING_FEEDBACK = "available"
-# Arrival matches the planner formula: 07:00 + 140 free-flow + 0 delay + 60 rest = 10:20.
+# Arrival matches the planner formula: 07:00 + 300 free-flow + 0 delay + 60 rest = 13:00.
 
 
 def ensure_base_identities(session: Session) -> None:
@@ -65,7 +65,7 @@ def ensure_base_identities(session: Session) -> None:
             has_reefer=False,
             telematics_source="車載テレマティクス（モック）",
             sensor_captured_at=now,
-            sensor_location="B地点（デモ）付近",
+            sensor_location="海老名SA（下り・デモ）付近",
             sensor_stop_id="B",
             sensor_speed_kmh=0,
             sensor_ignition_on=False,
@@ -92,7 +92,7 @@ def ensure_base_identities(session: Session) -> None:
             has_reefer=True,
             telematics_source="車載テレマティクス（モック）",
             sensor_captured_at=now,
-            sensor_location="A地点（デモ）付近",
+            sensor_location="港北PA（下り・デモ）付近",
             sensor_stop_id="A",
             sensor_speed_kmh=0,
             sensor_ignition_on=False,

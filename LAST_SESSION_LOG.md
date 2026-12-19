@@ -4,10 +4,28 @@
 
 ---
 
+## 2026-12-18 再開：岐阜羽島ICルートマップと既存ドメインのパス公開
+
+### 現在の状態（この節が最新）
+
+- ユーザー依頼：運行取得後にドライバー側へ東京〜岐阜羽島ICのマップを表示し、実在SA/PA名でデモ化。DNS設定なしで既存ドメイン配下へ公開。
+- `DriverRestMap` を運行・記録画面へ組み込み。港北PA・海老名SA・足柄SA、選択候補の強調、休憩時刻、前回提案の区別。道路形状・時刻・空きは合成値。
+- 中断時点の変更を引き継ぎ、基本所要時間300分・標準納期15:00をバックエンド/モバイルで統一。旧到着地表示と2件の旧時間期待値、地図の型エラーを修正。
+- 公開済み： https://ryumakojima.com/restpilot/ 。Worker `restpilot-subpath`、route `ryumakojima.com/restpilot*`。DNSレコード変更なし。既存トップ200、`/restpilot/driver`直リンク200。
+- Worker version: `3f82087f-a96c-4020-bf8b-5d4d1014f002`。
+- `npm run export:subpath` → `wrangler deploy --config hosting/wrangler.jsonc`。Pages向け`_redirects`はWorkerではループ検出されるため、サブパス成果物ではコメントのみとしWorkerでSPA振分け。
+- backend pytest：102 passed / 既知の警告1。mobile npm test：29 passed（driverJourney 2 件を追加）。typecheck成功。ESLint直接実行成功（src/app.config.js/scripts/hosting対象）。`expo lint`ラッパーは終了しないため直接ESLintで確認。
+- ローカルHTTPSと公開URLの両方で59チェック合格、APIリクエスト0、console/page error 0。390px幅で横溢れなし。地図スクリーンショット目視済み。
+- ブラウザ確認スクリプト：`C:/Users/kojim/AppData/Local/Temp/opencode/verify-gifu-demo.cjs`。スクリーンショット：同フォルダ `restpilot-shots/gifu-*.png`。
+- 作業ツリーは未コミット・未Push。中断前からの変更を保持。下の過去ログにあるPush済みの記述は今回の変更には当てはまらない。
+- PDF/Excelは以前の参考資料のまま。最新仕様はdocs/SPEC.md、README.md、docs/how-to-use.md。既存DBは変更していない（APIテストは専用DB）。
+
+---
+
 ## 現在の状態（2026-12-18 時点）
 
 - **リポジトリ**: `restpilot-v2`（private: `ryumakojima/restpilot-v2`）
-- **ブランチ / HEAD**: `main`、`9b3a03d`（Update repository status in docs and PDF）。入口 2 つ・ドライバー端末モック刷新・ルート最適化・Cloudflare Pages 静的デモ対応などの変更は未コミット（Push も未実施）。
+- **ブランチ / HEAD**: `main`、`de107ee`（Add 2-entry home, device-mock driver flow, static demo deployment。PR #1〜#5 を rebase 統合済み）＋最終ドキュメント更新コミット。`origin/main` に Push 済み。
 - **動作確認**:
   - バックエンド: `pytest -q` → **102 passed, 1 warning**（test_api 66 / test_planner 12 / test_traffic 24。今回の変更ではバックエンド未変更）
   - モバイル: `npm run lint` 通過（0 errors / 0 warnings）、`npm run typecheck` 合格、`npm test` → **27 passed**（planner 7 + simulation 12 + offline 3 + driverDemo 5）
@@ -20,13 +38,13 @@
 - **DB**: `backend/restpilot.db` はクリーンなシード状態（企業=1 ドライバー=2 車両=2 計画=1 休憩記録=1、サンプル計画は `demo-02` のみ）。Git 無視対象。
 - **サーバー**: バックエンド・Web 静的サーバー（HTTP/HTTPS）とも停止済み。
 - **ドキュメント**: `READMEAI.txt`、`docs/SPEC.md`（2.4）、`docs/how-to-use.md`、`docs/deploy-cloudflare-pages.md`、`docs/README.md`、`PROBLEMS.md`（P-01〜P-20）、`README.md`、`LAST_SESSION_LOG.md` を更新済み。`docs/restpilot-v2-spec-proposal-poc.pdf` は v2.3・12 ページで再生成済み（pypdf でページ数・テキスト確認、生成スクリプトはリポジトリ外の一時ファイル）。Excel は変更なし。
-- **Cloudflare Pages 静的デモ**: `https://restpilot-v2.pages.dev` に最新ビルド（入口 2 つ・ドライバー端末モック刷新）をデプロイ済み（2026-12-18、`wrangler pages deploy dist --project-name restpilot-v2 --branch main --commit-dirty=true`）。本番 URL で `verify-driver-demo.cjs` を実行し **58 PASS / 0 FAIL**（API リクエスト 0・コンソールエラー 0）を確認。コード変更は未コミット・未 Push。独自ドメイン `restpilot.ryumakojima.com` は Pages に登録済みだが、DNS の CNAME 追加が必要で `pending`（Dashboard で `CNAME restpilot → restpilot-v2.pages.dev` / Proxied を追加後 `active` になる）。
+- **Cloudflare Pages 静的デモ**: `https://restpilot-v2.pages.dev` に最新ビルド（PR #1〜#5 統合・入口 2 つ・ドライバー端末モック刷新）をデプロイ済み（2026-12-18、`npx.cmd wrangler pages deploy dist --project-name restpilot-v2 --branch main`、`--force` なし。プレビュー URL `https://dd1856e7.restpilot-v2.pages.dev`）。本番 URL で `verify-driver-demo.cjs` を実行し **58 PASS / 0 FAIL**（API リクエスト 0・コンソールエラー 0）を確認。独自ドメイン `restpilot.ryumakojima.com` は Pages に登録済みだが DNS の CNAME 追加が必要で `pending`（Dashboard で `CNAME restpilot → restpilot-v2.pages.dev` / Proxied を追加後 `active`）。ユーザーは DNS 作業を避けたい意向のため、当面は `https://restpilot-v2.pages.dev` を案内する。
 - **既知の問題**: `PROBLEMS.md` に P-01〜P-20。P-20 追加（ドライバー端末デモの配車情報・ヘルスデバイス・法定休憩 60 分はクライアント内モック／固定値）。P-11 更新（driverDemo 5 件・`verify-driver-demo.cjs`）、P-07 / P-16 の場所を `DriverApp.tsx` に更新。
 
 ## 未解決事項・次の優先順位
 
-1. **今回の変更のコミット・Push（ユーザー承認待ち）**: 未コミット変更（入口 2 つ・ドライバー端末モック・運行管理ダッシュボード見出し・ドキュメント/PDF）を確認後、`ryumakojima` アカウントでコミット・Push する。Cloudflare Pages `restpilot-v2` へは 2026-12-18 にデプロイ済み（最新ビルド）。
-2. **独自ドメインの DNS 追加（ユーザー操作待ち）**: Cloudflare Dashboard の `ryumakojima.com` → DNS → Records で `CNAME` `restpilot` → `restpilot-v2.pages.dev`（Proxied）を追加する。Pages の Custom domains に `restpilot.ryumakojima.com` は登録済みなので、DNS 追加後に `active` になる。追加後に `https://restpilot.ryumakojima.com/` を確認する。仲間内限定なら Cloudflare Access を検討。認証・DB なしの静的デモなのでバックエンドは公開しない。
+1. **今回の変更のコミット・Push**: 完了（`de107ee`＋最終ドキュメント更新コミットを `origin/main` へ Push）。Cloudflare Pages `restpilot-v2` へは 2026-12-18 に最新ビルドをデプロイ済み。
+2. **独自ドメイン / 共有 URL（保留）**: `restpilot.ryumakojima.com` は DNS の CNAME 追加待ち（`pending`）。ユーザーは DNS 作業を避けたい意向で、`ryumakojima.com/restpilot` のようなパス配信を希望しているが、Cloudflare Pages の Custom domains はホスト名単位でパス配下配信には Worker 等の追加構成が必要。当分は `https://restpilot-v2.pages.dev/` をそのまま共有する。仲間内限定にする場合は Cloudflare Access を検討。認証・DB なしの静的デモなのでバックエンドは公開しない。
 3. **ドライバー端末デモのモック依存（P-20）**: 実配車システム API・Health Connect・法定休憩時間の確認（要確認）と接続設計。旧画面にあった体調による計画ブロックは端末デモにはないため、安全確保の注意文と運用ルールを確認する。
 4. **planner 差異の統一（P-01〜P-03）**: 日付跨ぎの `delivery_conflict`、`H:MM` 許容、`replan` 時の `delivery_conflict`／理由文をバックエンドかオフラインのどちらかに統一し、境界ケースのテストを追加する。
 5. **本番相当の基盤設計**: 認証・テナント分離・監査ログ（P-05）、DB マイグレーション（P-04）、運行日・日付跨ぎ（P-08）を設計・実装する。それまでバックエンドはローカル専用（`127.0.0.1`）を維持し、インターネットに公開しない。
@@ -72,7 +90,16 @@
 
 - バックエンドは変更なし。静的デモ（`OFFLINE_ONLY`）では端末内メモリのモックを同一 SPA セッション内で共有し、`/driver` で保存・記録した計画/実績が `/fleet` の一覧に反映される（再読み込みで初期化）。`/simulation` は従来どおり全機能動作し、API リクエストは 0。
 
-#### 4. ドキュメント・PDF
+#### 4. リモート PR #1〜#5 の統合（rebase）
+
+- `origin/main` の PR #1〜#5（UI 刷新、バックエンド/モバイルのモジュール分割、Cloudflare Pages 設定・手順、PDF フォント軽量化）へローカル変更を rebase して統合した。
+- バックエンド: `main.py` のサービス・依存・シリアライザ分割（`deps.py` / `services.py` / `serializers.py`）を維持。バックエンドの動作・テストは変更なし（102 passed）。
+- モバイル: UI 刷新と `components/ui/*` 分割、`components/simulation/SimulationWidgets.tsx` を維持しつつ、`index.tsx` を入口 2 つに適合、`driver.tsx` は `DeviceFrame` + `DriverApp` の薄いラッパー、`simulation.tsx` / `SimulationMap.tsx` にルート最適化 UI・状態・動的タイムラインを統合。
+- テスト: `offline.test.ts`（3 件）が加わり、`npm.cmd test` は planner 7 + simulation 12 + offline 3 + driverDemo 5 = **27 passed**。
+- ドキュメント: 公開 URL の表記を `https://restpilot-v2.pages.dev` に統一（`README.md` / `docs/*` / `backend/.env.example`）、テスト件数を 24→27 に更新。PDF はリモートの旧版（v2.1・11 ページ・872KB）ではなく、現行内容の **v2.3・12 ページ・286KB** を再生成して採用。
+- デプロイ: `npx.cmd wrangler pages deploy dist --project-name restpilot-v2 --branch main`（`--force` なし）。本番 URL で 58 PASS / 0 FAIL、API リクエスト 0、コンソールエラー 0 を確認。
+
+#### 5. ドキュメント・PDF
 
 - `README.md` / `READMEAI.txt` / `docs/README.md` / `docs/how-to-use.md` を入口 2 つ・端末モックの自動フロー・運行管理ダッシュボード・27 テスト・P-20 に更新。
 - `docs/SPEC.md` を 2.4 に更新（1.2 役割/画面、1.3/1.4、4.1 ホーム、4.2 ドライバー端末モック、4.3 運行管理ダッシュボード、4.4 フッター、5.6 不変条件、8 データ境界、10 実装状況、13 検証結果、14 P-20、16 変更履歴）。
@@ -103,9 +130,9 @@ node C:\Users\kojim\AppData\Local\Temp\opencode\verify-driver-demo.cjs
 
 ### 未解決事項 / 次の一手
 
-- リモート `origin/main` の PR #1〜#5（UI 刷新・モジュール分割・Cloudflare Pages 設定・PDF 軽量化）へ rebase して統合。コード変更はコミット・Push する。
-- 今回の変更はデプロイ済み（`https://restpilot-v2.pages.dev`、本番 URL で `verify-driver-demo.cjs` 58 PASS / 0 FAIL・API リクエスト 0・コンソールエラー 0）。
-- 独自ドメイン `restpilot.ryumakojima.com` は DNS CNAME 追加待ち（`pending`）。ユーザーは DNS 作業を避けたい意向で、`ryumakojima.com/restpilot` のようなパス配信を希望しているが、Cloudflare Pages はホスト名単位の割り当てでパス配下配信には Worker 等の追加構成が必要。当面は `https://restpilot-v2.pages.dev` を案内する。
+- リモート `origin/main` の PR #1〜#5（UI 刷新・モジュール分割・Cloudflare Pages 設定・PDF 軽量化）へ rebase して統合し、コミット・Push 済み（`de107ee`＋最終ドキュメント更新コミット）。
+- 最新ビルドを `https://restpilot-v2.pages.dev` にデプロイ済み（本番 URL で `verify-driver-demo.cjs` 58 PASS / 0 FAIL・API リクエスト 0・コンソールエラー 0）。
+- 独自ドメイン `restpilot.ryumakojima.com` は DNS CNAME 追加待ち（`pending`）。Cloudflare Pages はホスト名単位の割り当てで `ryumakojima.com/restpilot` のようなパス配下配信には Worker 等の追加構成が必要なため、当面は `https://restpilot-v2.pages.dev` を使う。
 - P-20 のモック依存（実配車 API・Health Connect・法定休憩時間の確認）は継続課題。
 - 既存の優先順位（P-01〜P-03 の planner 差異、認証・テナント・DB マイグレーション、実テレマティクス連携、Health Connect 実機、TomTom 実キー、一次情報確認、テスト拡充）は継続。
 
@@ -113,7 +140,7 @@ node C:\Users\kojim\AppData\Local\Temp\opencode\verify-driver-demo.cjs
 
 - 新規: `mobile/src/components/DeviceFrame.tsx`, `mobile/src/components/DriverApp.tsx`, `mobile/src/lib/driverDemo.ts`, `mobile/src/lib/driverDemo.test.ts`, `mobile/public/_redirects`, `docs/deploy-cloudflare-pages.md`
 - 変更: `mobile/src/app/index.tsx`, `mobile/src/app/driver.tsx`, `mobile/src/app/fleet.tsx`, `mobile/src/app/simulation.tsx`, `mobile/src/components/SimulationMap.tsx`, `mobile/src/lib/client.ts`, `mobile/src/lib/simulation.ts`, `mobile/src/lib/simulation.test.ts`, `mobile/package.json`, `README.md`, `READMEAI.txt`, `docs/SPEC.md`, `docs/how-to-use.md`, `docs/README.md`, `docs/restpilot-v2-spec-proposal-poc.pdf`, `PROBLEMS.md`, `LAST_SESSION_LOG.md`（前セッションからの未コミット分を含む）
-- 未コミット（HEAD `9b3a03d`）。
+- PR #1〜#5 統合（rebase）後のコミット: `de107ee`（本体）＋最終ドキュメント更新コミット。リモート `origin/main` へ Push 済み。
 
 ---
 

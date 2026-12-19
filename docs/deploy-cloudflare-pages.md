@@ -1,3 +1,22 @@
+# 既存ドメインの /restpilot で公開する（推奨）
+
+既存の `ryumakojima.com` のCloudflareプロキシ済みDNSをそのまま利用します。新しいDNSレコードやサブドメインは不要です。
+
+```powershell
+cd C:\Users\kojim\aiaii\unten\restpilot-v2\mobile
+npm.cmd run export:subpath
+npx.cmd wrangler deploy --config hosting/wrangler.jsonc
+```
+
+配信先: `https://ryumakojima.com/restpilot/`。`/driver`・`/fleet`・`/simulation` もこのパス配下になります。
+Worker は `/restpilot` を末尾スラッシュへリダイレクトし、既知の画面にはSPAのHTMLを返します。その他のサイトパスは既存配信を通します。
+静的成果物だけを公開し、バックエンド・DB・秘密情報は含めません。ルート用のPagesビルドとサブパス用ビルドを混同しないでください。
+公開後に入口・直リンク・再読み込み・地図・休憩記録・APIリクエスト0を確認します。
+
+参考: [Cloudflare Routes](https://developers.cloudflare.com/workers/configuration/routing/routes/)。公開の実施状況は `LAST_SESSION_LOG.md` を参照してください。
+
+---
+
 # Cloudflare Pages への静的デモ公開手順
 
 友達・仲間内に RestPilot v2 のデモを見せるための、**フロント静的配信のみ**の手順です。

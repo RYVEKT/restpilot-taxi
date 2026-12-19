@@ -1,3 +1,9 @@
+【2026-12-18 再開セッション・最新状態】
+公開先は https://ryumakojima.com/restpilot/ 。Worker restpilot-subpath を既存ドメインの /restpilot* にデプロイ済み。DNS変更なし。
+東京〜岐阜羽島IC、基本300分、港北PA/海老名SA/足柄SAの休憩候補。DriverRestMapで選択候補と休憩時刻を表示。
+この変更は未コミット・未Push。下記の古い「最終ドキュメント更新コミットをPush済み」は現状と一致しない。
+PDF/Excelは前版の参考資料。最新の実装仕様はdocs/SPEC.mdと最新セッションログを参照。
+
 ================================================================
 RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
 ================================================================
@@ -42,9 +48,10 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
     「ライブ運行デモ」ボタンから /simulation へ遷移。同一 SPA セッション内のオフライン操作は反映される
   - /simulation … 運行シミュレーション（合成マップ・走行アニメ・荷室温度/CO2・ルート最適化、API/DB 不使用）
 - 現状: 実験版として動作。PR #1〜#5（UI 刷新・バックエンド/モバイルのモジュール分割・Cloudflare Pages 設定・PDF 軽量化）を rebase で統合済み。
-  バックエンド 102 テスト・モバイル 27 テスト（planner 7 + simulation 12 + offline 3 + driverDemo 5）合格、
-  Lint・型チェック合格、Web エクスポート成功、Playwright（リポジトリ外）で 58 PASS / 0 FAIL・API リクエスト 0・コンソールエラー 0。
-  静的デモは https://restpilot-v2.pages.dev に最新ビルドをデプロイ済み（2026-12-18）。
+  バックエンド 102 テスト・モバイル 29 テスト（planner 7 + simulation 12 + offline 3 + driverDemo 5 + driverJourney 2）合格、
+  Lint・型チェック合格、Web エクスポート成功、Playwright（リポジトリ外）で 59 PASS / 0 FAIL・API リクエスト 0・コンソールエラー 0。
+  静的デモは https://ryumakojima.com/restpilot/ に最新ビルドを公開済み（2026-12-18、Worker `restpilot-subpath`。公開 URL で 59 PASS / 0 FAIL・API リクエスト 0・コンソールエラー 0）。
+  最新コミットは `de107ee`（PR #1〜#5 統合）＋最終ドキュメント更新コミットで、`origin/main` に Push 済み。
   独自ドメイン `restpilot.ryumakojima.com` は DNS の CNAME 追加待ち（DNS 作業が難しい場合は当面 `restpilot-v2.pages.dev` を使用。
   Cloudflare Pages はパス単位（`/restpilot` 等）の独自ドメイン割り当てには対応しない）。
 
@@ -62,12 +69,12 @@ RestPilot v2 — AI 引き継ぎ用 README（READMEAI.txt）
     - 車両センサー（位置・点火・P ブレーキ・停車時間・ODO・冷凍機・駐車場観測・休憩検知）は
       すべてモック／シード固定値。実際のテレマティクスやデジタコには接続していない。
     - 既存の UI 表記「モック」「合成データ」「デモ」を消さない。
-    - ドライバー端末デモ（/driver）の配車情報（運行番号 RP-204・営業所・車両・出発 08:00・納期 12:00）と
+    - ドライバー端末デモ（/driver）の配車情報（運行番号 RP-204・営業所・車両・出発 08:00・納期 15:00）と
       ヘルスデバイス接続（b.ring G2 モック、睡眠 6時間40分）は配車システム／実機の API ではなく
       クライアント内の固定モック（mobile/src/lib/driverDemo.ts）。法定休憩 60 分はデモ用固定値で要確認。
       実配車 API・Health Connect・実センサーには接続していない（PROBLEMS.md P-20）。
 (3) 休憩提案のルールを勝手に変えない
-    - デモ区間: 東京 → 静岡、休憩なし 140 分。候補 A(20 分後) / B(50 分後) / C(85 分後)。
+    - デモ区間: 東京 → 岐阜羽島IC、休憩なし 300 分。候補 A(20 分後) / B(50 分後) / C(85 分後)。
     - 閾値 threshold = rest_target_minutes − advance_minutes − traffic_delay_minutes。
     - feasible = (minutes_from_start <= threshold) かつ (parking == "available")。
       uncertain / full は対象外。threshold は境界を含む。
@@ -168,7 +175,7 @@ Set-Location C:\Users\kojim\aiaii\unten\restpilot-v2\mobile
 npm.cmd install
 npm.cmd run lint           # expo lint（eslint / eslint-config-expo）
 npm.cmd run typecheck        # tsc --noEmit
-npm.cmd test                 # tsx --test src/lib/planner.test.ts src/lib/simulation.test.ts src/lib/offline.test.ts src/lib/driverDemo.test.ts（27 件）
+npm.cmd test                 # tsx --test src/lib/planner.test.ts src/lib/simulation.test.ts src/lib/offline.test.ts src/lib/driverDemo.test.ts src/lib/driverJourney.test.ts（29 件）
 npm.cmd start                # Expo Go / 開発サーバー
 npm.cmd run web              # Web 開発
 npm.cmd run export:web       # mobile/dist に静的出力
@@ -206,7 +213,7 @@ X-Demo-Identity ヘッダー:
               検知休憩 B 08:50〜09:50（available）
   demo-02    … ドライバー。初期状態はサンプル計画 1 件＋実績 1 件（車両センサー記録）。
               計画: 07:00 出発、目標 60 分、早めなし、遅れなし、駐車場 A 空き / B 不確実 / C 満車
-              → A 選択、休憩 07:20〜08:20、到着 10:20。実績 07:25〜08:25（available、vehicle_sensor）。
+              → A 選択、休憩 07:20〜08:20、到着 13:00。実績 07:25〜08:25（available、vehicle_sensor）。
               割当 veh-02（中型冷凍トラック）、ナンバー: 静岡 200 い 56-78 / 車台: RP2-DEMO-0002
               6.2m / 3.1m / 4,000kg / 冷凍機あり
               センサー: A地点付近、停車中、07:25 から停車、検知休憩 A 07:25〜08:25（available）
@@ -266,7 +273,10 @@ mobile/
     app/driver.tsx      ドライバー画面の薄いラッパー（DeviceFrame + DriverApp、demo-01 固定）
     app/fleet.tsx       運行管理ダッシュボード（PC 向け、幅 820px 以上で 2 カラム、「ライブ運行デモ」リンク）
     app/simulation.tsx  運行シミュレーション画面（ヒーロー、地図、車両、温度/CO2、ログ、サマリー、ルート最適化パネル）
-    components/DriverApp.tsx  端末内インタラクティブ UI（乗務開始→ヘルス接続→配車取得→自動最適化→計画確定→記録・履歴）
+    components/DriverApp.tsx  端末内インタラクティブ UI（乗務開始→ヘルス接続→配車取得→自動最適化→計画確定→走行デモ→記録・履歴）
+    components/DriverRestMap.tsx 東京〜岐阜羽島ICの模式図・休憩候補・走行トラック（合成データ）
+    components/DriverJourneyControls.tsx 走行デモの再生・一時停止・場面ジャンプ・記録導線
+    components/DriverTour.tsx 主要機能の3ステップツアー
     components/DeviceFrame.tsx 端末ベゼル・モックステータスバー枠
     components/VehicleCard.tsx  車両（車台）・センサーカード（旧画面の部品として残存）
     components/RouteStrip.tsx   ルート図（出発→A→B→C→到着、選択地点を強調）
@@ -278,9 +288,10 @@ mobile/
     components/driver/*.tsx      PR #2 で分割されたドライバー画面部品（TripInputs / Condition / Recommendation / RestRecord / History。現行 driver.tsx は DriverApp を使用）
     components/simulation/SimulationWidgets.tsx  シミュレーションのセンサーカード・イベントログ・サマリー
     hooks/useDriverSession.ts    PR #2 のドライバー状態フック（現行 driver.tsx は DriverApp 内 state を使用）
-    lib/planner.ts      オフライン用に写した提案ロジック（FREE_FLOW_MINUTES=140、STOPS、mockEta、defaultParking）
+    lib/planner.ts      オフライン用に写した提案ロジック（FREE_FLOW_MINUTES=300、STOPS、mockEta、defaultParking）
     lib/simulation.ts   運行シミュレーションの決定論的計算（フェーズ、温度、CO2、ルート、12 イベント、ルート最適化 `optimizeSimulationRoute`）
     lib/driverDemo.ts   ドライバー端末デモのモック配車（RP-204 等）・モック健康デバイス（b.ring G2）・条件ビルダー
+    lib/driverJourney.ts 東京〜岐阜羽島ICの走行デモ時刻・位置・フェーズ計算（合成値）
     lib/offline.ts      オフライン用インメモリモック（OFFLINE_DRIVERS / OFFLINE_VEHICLES / plans / local* 関数）
     lib/client.ts       API クライアント（rawRequest タイムアウト 4 秒、checkHealth 2.5 秒、tryNetwork、useApiMode、https 静的配信は OFFLINE_ONLY）
     lib/types.ts        DriverId, ParkingStatus, RecordedVia, PlanRequest, SavedPlan, VehicleInfo など
@@ -291,6 +302,7 @@ mobile/
     lib/simulation.test.ts node:test によるシミュレーション計算 12 テスト（最適化含む）
     lib/offline.test.ts node:test によるオフラインストア 3 テスト
     lib/driverDemo.test.ts node:test によるモック配車の自動選択 5 テスト
+    lib/driverJourney.test.ts node:test による走行デモの停車・再出発 2 テスト
   public/_redirects     Cloudflare Pages 用 SPA フォールバック（/* /index.html 200）
 
 docs/
@@ -342,7 +354,7 @@ docs/
 - P-08: 運行日・日付なし。日付跨ぎの休憩は 422。重複判定は同一ドライバーの HH:MM のみ。
 - P-09: オフラインはメモリのみ。永続化・同期なし。
 - P-10: TomTom は 1 回の ETA で 2 リクエスト、固定座標、scenario_delay 無視。
-- P-11: オフライン・UI・E2E の自動テストなし（planner 7 件・simulation 計算 12 件・offline ストア 3 件・driverDemo 5 件＝計 27 件の単体テストのみ）。Playwright はリポジトリ外の一時スクリプト。
+- P-11: オフライン・UI・E2E の自動テストなし（planner 7 件・simulation 計算 12 件・offline ストア 3 件・driverDemo 5 件・driverJourney 2 件＝計 29 件の単体テストのみ）。Playwright はリポジトリ外の一時スクリプト。
 - P-12: 計画に advance_minutes / parking / alternatives を保存していない。
 - P-13: .env 自動読込なし（ドキュメントは修正済み、コードは未対応）。
 - P-14: 作成 API は 200 を返す。モック ETA の scenario_delay は 0〜60 に黙ってクランプ。

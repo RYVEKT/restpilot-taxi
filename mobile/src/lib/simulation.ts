@@ -98,8 +98,8 @@ export const SIM_DURATION_MS = 60_000;
 export const SIM_REST_STOP: StopId = 'A';
 export const SIM_REST_START_MINUTE = 20;
 export const SIM_REST_END_MINUTE = 80;
-export const SIM_ARRIVAL_MINUTE = 200;
-export const SIM_TOTAL_MINUTES = 200;
+export const SIM_ARRIVAL_MINUTE = FREE_FLOW_MINUTES + SIM_REST_MINUTES;
+export const SIM_TOTAL_MINUTES = FREE_FLOW_MINUTES + SIM_REST_MINUTES;
 export const SIM_TEMP_TARGET = { min: 2, max: 6 };
 export const SIM_CO2_WARN_PPM = 1000;
 
@@ -155,7 +155,7 @@ export function buildSimulationTimeline(plan: SimulationPlanConfig): SimulationT
   const driveCaption =
     remainingStops.length > 0
       ? `${remainingStops.map((item) => item.id).join('・')}地点を通過`
-      : '静岡へ向けて走行';
+      : '岐阜羽島ICへ向けて走行';
 
   const phases: SimulationPhaseInfo[] = [
     {
@@ -182,7 +182,7 @@ export function buildSimulationTimeline(plan: SimulationPlanConfig): SimulationT
     {
       id: 'finish',
       label: '温度調整・到着',
-      caption: '冷凍機を強運転 → 静岡',
+      caption: '冷凍機を強運転 → 岐阜羽島IC',
       startMinute: reeferStrongStartMinute,
       endMinute: arrivalMinute,
     },
@@ -202,7 +202,7 @@ export function buildSimulationTimeline(plan: SimulationPlanConfig): SimulationT
   events.push({
     atMinute: 12,
     tone: 'ok',
-    title: '荷室温度 4.3°C — 今の温度は最適です',
+    title: '荷室温度 4.3°C — 荷室はデモ設定範囲内です',
     detail: '目標 2〜6°C の範囲内。冷凍機は標準運転です。',
   });
   events.push({
@@ -265,13 +265,13 @@ export function buildSimulationTimeline(plan: SimulationPlanConfig): SimulationT
   events.push({
     atMinute: totalMinutes - 20,
     tone: 'ok',
-    title: '荷室温度が目標範囲に戻りました — 今の温度は最適です',
+    title: '荷室温度が目標範囲に戻りました — 荷室はデモ設定範囲内です',
     detail: '冷凍機の強運転で目標範囲に戻りました。',
   });
   events.push({
     atMinute: arrivalMinute,
     tone: 'ok',
-    title: `${arrivalClock} 静岡に到着`,
+    title: `${arrivalClock} 岐阜羽島ICに到着`,
     detail: '運行完了。休憩実績を車両センサー（モック）から記録しました。',
   });
   events.sort((a, b) => a.atMinute - b.atMinute);
@@ -484,12 +484,12 @@ export function locationLabelAt(
   timeline: SimulationTimeline = DEFAULT_SIM_TIMELINE,
 ): string {
   const m = clamp(minute, 0, timeline.totalMinutes);
-  if (m >= timeline.arrivalMinute) return '静岡（デモ目的地）';
+  if (m >= timeline.arrivalMinute) return '岐阜羽島IC（デモ目的地）';
   if (m >= timeline.restEndMinute) {
     const travel = travelMinuteAt(m, timeline);
     const remaining = STOPS.filter((stop) => stop.minutes_from_start > timeline.restStopMinutes);
     const nextIndex = remaining.findIndex((stop) => travel < stop.minutes_from_start - 1e-9);
-    if (nextIndex === -1) return `${STOPS[STOPS.length - 1].id}地点 → 静岡`;
+    if (nextIndex === -1) return `${STOPS[STOPS.length - 1].id}地点 → 岐阜羽島IC`;
     const nextStop = remaining[nextIndex];
     const fromStop = nextIndex === 0 ? timeline.restStop : remaining[nextIndex - 1].id;
     return `${fromStop}地点 → ${nextStop.id}地点`;

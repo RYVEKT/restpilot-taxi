@@ -87,8 +87,8 @@ def test_mock_eta_endpoint_default(client: TestClient) -> None:
     assert set(data.keys()) == ETA_KEYS
     assert data["provider"] == "mock"
     assert data["is_mock"] is True
-    assert data["free_flow_minutes"] == 140
-    assert data["traffic_minutes"] == 140
+    assert data["free_flow_minutes"] == 300
+    assert data["traffic_minutes"] == 300
     assert data["delay_minutes"] == 0
     assert data["note"] == MOCK_NOTE
     assert "合成" in data["note"]
@@ -107,9 +107,9 @@ def test_mock_eta_respects_and_clamps_scenario_delay(
     data = res.json()
     assert data["provider"] == "mock"
     assert data["is_mock"] is True
-    assert data["free_flow_minutes"] == 140
+    assert data["free_flow_minutes"] == 300
     assert data["delay_minutes"] == expected_delay
-    assert data["traffic_minutes"] == 140 + expected_delay
+    assert data["traffic_minutes"] == 300 + expected_delay
     assert data["note"] == MOCK_NOTE
 
 
@@ -117,8 +117,8 @@ def test_mock_eta_example_11_minutes(client: TestClient) -> None:
     data = client.get("/api/traffic/eta?scenario_delay=11").json()
     assert data["provider"] == "mock"
     assert data["is_mock"] is True
-    assert data["free_flow_minutes"] == 140
-    assert data["traffic_minutes"] == 151
+    assert data["free_flow_minutes"] == 300
+    assert data["traffic_minutes"] == 311
     assert data["delay_minutes"] == 11
     assert data["note"] == "開発用の合成渋滞データです"
 
@@ -135,7 +135,7 @@ def test_mock_provider_direct() -> None:
     assert eta["provider"] == "mock"
     assert eta["is_mock"] is True
     assert eta["delay_minutes"] == 25
-    assert eta["traffic_minutes"] == 165
+    assert eta["traffic_minutes"] == 325
     _assert_utc_iso(eta["captured_at"])
 
 

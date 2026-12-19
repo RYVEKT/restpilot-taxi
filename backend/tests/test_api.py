@@ -110,12 +110,12 @@ def test_health_and_route(client: TestClient) -> None:
     assert route.status_code == 200
     assert route.json() == {
         "from": "東京（デモ出発地）",
-        "to": "静岡（デモ目的地）",
-        "total_free_flow_minutes": 140,
+        "to": "岐阜羽島IC（デモ目的地）",
+        "total_free_flow_minutes": 300,
         "stops": [
-            {"id": "A", "name": "A地点（デモ）", "minutes_from_start": 20},
-            {"id": "B", "name": "B地点（デモ）", "minutes_from_start": 50},
-            {"id": "C", "name": "C地点（デモ）", "minutes_from_start": 85},
+            {"id": "A", "name": "港北PA（下り・デモ）", "minutes_from_start": 20},
+            {"id": "B", "name": "海老名SA（下り・デモ）", "minutes_from_start": 50},
+            {"id": "C", "name": "足柄SA（下り・デモ）", "minutes_from_start": 85},
         ],
     }
 
@@ -222,7 +222,7 @@ def test_recommend_returns_expected_shape(client: TestClient) -> None:
     assert data["selected_stop"] == "B"
     assert data["rest_start_time"] == "07:50"
     assert data["rest_end_time"] == "08:50"
-    assert data["estimated_arrival_time"] == "10:20"
+    assert data["estimated_arrival_time"] == "13:00"
     assert [a["stop_id"] for a in data["alternatives"]] == ["A", "B", "C"]
 
     # The same body with optional fields omitted (defaults 0 / null) works too.
@@ -265,12 +265,12 @@ def test_save_plan_then_history_shows_it_newest_first(client: TestClient) -> Non
     assert plan["driver_id"] == "demo-01"
     assert plan["departure_time"] == "07:00"
     assert plan["selected_stop"] == "B"
-    assert plan["stop_name"] == "B地点（デモ）"
+    assert plan["stop_name"] == "海老名SA（下り・デモ）"
     assert plan["stop_minutes_from_start"] == 50
     assert plan["rest_minutes"] == 60
     assert plan["rest_start_time"] == "07:50"
     assert plan["rest_end_time"] == "08:50"
-    assert plan["estimated_arrival_time"] == "10:20"
+    assert plan["estimated_arrival_time"] == "13:00"
     assert plan["delay_minutes"] == 0
     assert plan["delivery_conflict"] is False
     assert isinstance(plan["reasons"], list) and len(plan["reasons"]) >= 2
@@ -296,7 +296,7 @@ def test_save_plan_then_history_shows_it_newest_first(client: TestClient) -> Non
     assert [p["id"] for p in history2["plans"]] == [second["id"], plan["id"]]
     assert history2["plans"][0]["departure_time"] == "08:00"
     assert history2["plans"][0]["rest_start_time"] == "08:50"
-    assert history2["plans"][0]["estimated_arrival_time"] == "11:20"
+    assert history2["plans"][0]["estimated_arrival_time"] == "14:00"
 
 
 def test_save_plan_recomputes_and_rejects_replan(client: TestClient) -> None:
@@ -324,7 +324,7 @@ def test_save_plan_persists_delivery_conflict_and_delay(client: TestClient) -> N
     assert plan["delivery_conflict"] is True
     assert plan["rest_start_time"] == "07:20"
     assert plan["rest_end_time"] == "08:20"
-    assert plan["estimated_arrival_time"] == "10:25"
+    assert plan["estimated_arrival_time"] == "13:05"
     assert any("納品期限" in r for r in plan["reasons"])
 
 
@@ -630,7 +630,7 @@ def test_fleet_overview_totals_and_no_health_fields(client: TestClient) -> None:
     assert d1["latest_plan"]["departure_time"] == "08:00"
     assert d1["latest_plan"]["rest_start_time"] == "08:50"
     assert d1["latest_plan"]["rest_end_time"] == "09:50"
-    assert d1["latest_plan"]["estimated_arrival_time"] == "11:20"
+    assert d1["latest_plan"]["estimated_arrival_time"] == "14:00"
     assert d1["latest_plan"]["has_rest"] is True
     assert set(d1["latest_rest"].keys()) == {
         "actual_start_time",
@@ -682,7 +682,7 @@ def test_fleet_overview_empty_state(client: TestClient) -> None:
     ]
     assert data["drivers"][0]["vehicle"]["id"] == "veh-01"
     assert data["drivers"][0]["vehicle"]["chassis_number"] == "RP2-DEMO-0001"
-    assert data["drivers"][0]["vehicle"]["telemetry"]["location_label"] == "B地点（デモ）付近"
+    assert data["drivers"][0]["vehicle"]["telemetry"]["location_label"] == "海老名SA（下り・デモ）付近"
     assert data["drivers"][1]["vehicle"]["id"] == "veh-02"
     assert data["drivers"][1]["vehicle"]["telemetry"]["rest_detected"]["stop_id"] == "A"
 
@@ -703,13 +703,13 @@ def test_seeded_demo02_sample_in_history_and_fleet(seeded_client: TestClient) ->
     assert plan["driver_id"] == "demo-02"
     assert plan["departure_time"] == "07:00"
     assert plan["selected_stop"] == "A"
-    assert plan["stop_name"] == "A地点（デモ）"
+    assert plan["stop_name"] == "港北PA（下り・デモ）"
     assert plan["stop_minutes_from_start"] == 20
     assert plan["rest_minutes"] == 60
     assert plan["rest_start_time"] == "07:20"
     assert plan["rest_end_time"] == "08:20"
     assert plan["delay_minutes"] == 0
-    assert plan["estimated_arrival_time"] == "10:20"
+    assert plan["estimated_arrival_time"] == "13:00"
     assert plan["delivery_conflict"] is False
     assert len(plan["reasons"]) >= 2
     record = plan["rest_record"]
@@ -785,14 +785,14 @@ def test_my_vehicle_returns_chassis_and_operational_telemetry(seeded_client: Tes
     assert data["max_payload_kg"] == 10000
     assert data["has_reefer"] is False
     telemetry = data["telemetry"]
-    assert telemetry["location_label"] == "B地点（デモ）付近"
+    assert telemetry["location_label"] == "海老名SA（下り・デモ）付近"
     assert telemetry["ignition_on"] is False
     assert telemetry["parking_brake"] is True
     assert telemetry["speed_kmh"] == 0
     assert telemetry["parking_observation"] == "available"
     assert telemetry["rest_detected"] == {
         "stop_id": "B",
-        "stop_name": "B地点（デモ）",
+        "stop_name": "海老名SA（下り・デモ）",
         "start_time": "08:50",
         "end_time": "09:50",
         "parking_feedback": "available",
