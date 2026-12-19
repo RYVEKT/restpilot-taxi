@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException
@@ -18,22 +19,84 @@ from .serializers import (
     serialize_plan,
     serialize_vehicle_info,
 )
-from .timeutils import parse_hhmm, utc_now_iso
+from .timeutils import (
+    combine_local,
+    format_local_datetime,
+    parse_local_datetime,
+    parse_service_date,
+    utc_now_iso,
+)
+
+# A rest record is a break within one plan, not an overnight daily rest period.
+# Reject obvious clock-entry mistakes such as 08:30 -> 08:00 (23.5 hours).
+MAX_ACTUAL_REST_MINUTES = 12 * 60
 
 
 def _find_overlapping_rest(
     existing_rests: list[RestRecord],
     *,
-    start_min: int,
-    end_min: int,
+    start_at: datetime,
+    end_at: datetime,
 ) -> RestRecord | None:
-    """Return the first rest record overlapping half-open interval [start_min, end_min)."""
+    """Return the first rest record overlapping half-open interval [start_at, end_at)."""
     for rest in existing_rests:
-        other_start = parse_hhmm(rest.actual_start_time)
-        other_end = parse_hhmm(rest.actual_end_time)
-        if start_min < other_end and other_start < end_min:
+        other_start = parse_local_datetime(rest.actual_start_at)
+        other_end = parse_local_datetime(rest.actual_end_at)
+        if start_at < other_end and other_start < end_at:
             return rest
     return None
+
+
+def _format_rest_interval(rest: RestRecord) -> str:
+    start = parse_local_datetime(rest.actual_start_at)
+    end = parse_local_datetime(rest.actual_end_at)
+    if start.date() == end.date():
+        return f"{start.strftime('%H:%M')}〜{end.strftime('%H:%M')}"
+    start_label = f"{start.month}/{start.day} {start.strftime('%H:%M')}"
+    end_label = f"{end.month}/{end.day} {end.strftime('%H:%M')}"
+    return f"{start_label}〜{end_label}"
+
+
+def _resolve_actual_rest_times(
+    plan: Plan, payload: RestRecordCreate
+) -> tuple[datetime, datetime]:
+    """Resolve an HH:MM rest entry to absolute datetimes using the service date."""
+    plan_departure_at = parse_local_datetime(plan.departure_at)
+    plan_arrival_at = parse_local_datetime(plan.estimated_arrival_at)
+
+    if payload.service_date is not None:
+        start_at = combine_local(payload.service_date, payload.actual_start_time)
+    else:
+        start_at = combine_local(
+            parse_service_date(plan.service_date), payload.actual_start_time
+        )
+        # Omitted date: a clock time before departure belongs to the next day.
+        if start_at < plan_departure_at:
+            start_at += timedelta(days=1)
+
+    if start_at < plan_departure_at:
+        raise HTTPException(
+            status_code=422,
+            detail="休憩開始は計画の出発時刻以降にしてください。",
+        )
+    if start_at > plan_arrival_at:
+        raise HTTPException(
+            status_code=422,
+            detail="休憩開始が計画の到着予定時刻を過ぎています。",
+        )
+
+    end_at = combine_local(start_at.date(), payload.actual_end_time)
+    if end_at <= start_at:
+        end_at += timedelta(days=1)
+    if int((end_at - start_at).total_seconds() // 60) > MAX_ACTUAL_REST_MINUTES:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "休憩時間が長すぎます。終了時刻は開始時刻と同じ日か翌日"
+                f"（最大{MAX_ACTUAL_REST_MINUTES // 60}時間）にしてください。"
+            ),
+        )
+    return start_at, end_at
 
 
 def create_driver_plan(
@@ -56,16 +119,23 @@ def create_driver_plan(
         company_id=identity.company_id,
         driver_id=identity.id,
         vehicle_id=vehicle.id if vehicle is not None else None,
+        service_date=recommendation["service_date"],
         departure_time=recommendation["departure_time"],
+        departure_at=recommendation["departure_at"],
         selected_stop=recommendation["selected_stop"],
         stop_name=recommendation["stop_name"],
         stop_minutes_from_start=recommendation["stop_minutes_from_start"],
         rest_minutes=recommendation["rest_minutes"],
         rest_start_time=recommendation["rest_start_time"],
         rest_end_time=recommendation["rest_end_time"],
+        rest_start_at=recommendation["rest_start_at"],
+        rest_end_at=recommendation["rest_end_at"],
         estimated_arrival_time=recommendation["estimated_arrival_time"],
+        estimated_arrival_at=recommendation["estimated_arrival_at"],
+        arrival_deadline_at=recommendation["arrival_deadline_at"],
         delay_minutes=recommendation["delay_minutes"],
         delivery_conflict=recommendation["delivery_conflict"],
+        compliance=recommendation["compliance"],
         reasons=recommendation["reasons"],
         created_at=utc_now_iso(),
     )
@@ -91,27 +161,30 @@ def record_driver_rest(
     if existing_for_plan is not None:
         raise HTTPException(status_code=409, detail="この計画にはすでに休憩が記録されています。")
 
-    start_min = parse_hhmm(payload.actual_start_time)
-    end_min = parse_hhmm(payload.actual_end_time)
+    start_at, end_at = _resolve_actual_rest_times(plan, payload)
     existing_rests = list(
         db.scalars(select(RestRecord).where(RestRecord.driver_id == identity.id)).all()
     )
-    overlap = _find_overlapping_rest(existing_rests, start_min=start_min, end_min=end_min)
+    overlap = _find_overlapping_rest(existing_rests, start_at=start_at, end_at=end_at)
     if overlap is not None:
         raise HTTPException(
             status_code=409,
             detail=(
-                f"既存の休憩記録（{overlap.actual_start_time}〜{overlap.actual_end_time}）と"
+                f"既存の休憩記録（{_format_rest_interval(overlap)}）と"
                 "時間帯が重複しています。"
             ),
         )
 
+    rest_minutes = int((end_at - start_at).total_seconds() // 60)
     record = RestRecord(
         plan_id=plan.id,
         driver_id=identity.id,
+        service_date=start_at.date().isoformat(),
         actual_start_time=payload.actual_start_time,
         actual_end_time=payload.actual_end_time,
-        rest_minutes=end_min - start_min,
+        actual_start_at=format_local_datetime(start_at),
+        actual_end_at=format_local_datetime(end_at),
+        rest_minutes=rest_minutes,
         parking_feedback=payload.parking_feedback,
         recorded_via=payload.recorded_via,
         created_at=utc_now_iso(),
@@ -145,7 +218,7 @@ def get_driver_history(db: Session, identity: Identity) -> dict[str, Any]:
         select(Plan)
         .where(Plan.driver_id == identity.id, Plan.company_id == identity.company_id)
         .options(selectinload(Plan.vehicle), selectinload(Plan.rest_record))
-        .order_by(Plan.created_at.desc(), Plan.id.desc())
+        .order_by(Plan.service_date.desc(), Plan.departure_at.desc(), Plan.id.desc())
     ).all()
     return {
         "driver": {
@@ -169,13 +242,13 @@ def build_fleet_overview(db: Session, identity: Identity) -> dict[str, Any]:
         select(Plan)
         .where(Plan.company_id == company_id)
         .options(selectinload(Plan.rest_record))
-        .order_by(Plan.created_at.desc(), Plan.id.desc())
+        .order_by(Plan.service_date.desc(), Plan.departure_at.desc(), Plan.id.desc())
     ).all()
     rests = db.scalars(
         select(RestRecord)
         .join(Plan, RestRecord.plan_id == Plan.id)
         .where(Plan.company_id == company_id)
-        .order_by(RestRecord.created_at.desc(), RestRecord.id.desc())
+        .order_by(RestRecord.actual_start_at.desc(), RestRecord.id.desc())
     ).all()
 
     vehicles_by_driver = {

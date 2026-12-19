@@ -1,4 +1,10 @@
-import { FREE_FLOW_MINUTES, STOPS, formatClock, recommendPlan } from './planner';
+import {
+  FREE_FLOW_MINUTES,
+  STOPS,
+  formatClock,
+  localTodayServiceDate,
+  recommendPlan,
+} from './planner';
 import type { ParkingMap, ParkingStatus, PlanRequest, Recommendation, StopId } from './types';
 
 export type SimulationPhase =
@@ -321,6 +327,7 @@ export function optimizeSimulationRoute(conditions: SimulationConditions): Simul
   const restTargetMinutes = normalizeRestTarget(conditions.restTargetMinutes);
   const parking: ParkingMap = { ...conditions.parking };
   const request: PlanRequest = {
+    service_date: localTodayServiceDate(),
     departure_time: formatClock(SIM_START_MINUTE),
     rest_target_minutes: restTargetMinutes,
     advance_minutes: 0,

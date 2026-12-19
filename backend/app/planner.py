@@ -3,15 +3,32 @@
 No I/O, no randomness, deterministic: the same request always produces the
 same recommendation. The planner never shortens or extends the requested rest
 target; when no stop satisfies the rules it returns outcome="replan".
+
+Time model: a request carries a service date (運行日) and HH:MM clock times.
+The planner resolves everything to absolute local datetimes so night shifts
+and rests/arrivals after midnight are compared correctly. An arrival deadline
+earlier than departure is treated as the next day's clock time.
+
+The recommendation also flags whether the single planned rest satisfies
+the continuous-driving rule of the 改善基準告示 (see ``compliance.py``).
+The warning never changes the selected stop; it is surfaced to the driver
+and dispatcher for review.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from typing import Any
 
+from .compliance import ContinuousDrivingCheck, evaluate_continuous_driving
 from .schemas import ParkingStatus, PlannerRequest
-from .timeutils import MINUTES_PER_DAY, format_hhmm, parse_hhmm
+from .timeutils import (
+    combine_local,
+    format_hhmm,
+    format_local_datetime,
+    parse_hhmm,
+)
 
 ROUTE_FROM = "東京（デモ出発地）"
 ROUTE_TO = "岐阜羽島IC（デモ目的地）"
@@ -110,6 +127,7 @@ def _build_reasons(
     threshold: int,
     estimated_arrival_time: str,
     delivery_conflict: bool,
+    deadline_label: str | None,
 ) -> list[str]:
     target = request.rest_target_minutes
     advance = request.advance_minutes
@@ -153,9 +171,9 @@ def _build_reasons(
             reasons.append("、".join(blocked) + "のため、休憩地点を確保できません。")
             reasons.append(REPLAN_ADVICE)
 
-    if delivery_conflict:
+    if delivery_conflict and deadline_label is not None:
         reasons.append(
-            f"到着予定時刻 {estimated_arrival_time} が納品期限 {request.arrival_deadline} を過ぎます。"
+            f"到着予定時刻 {estimated_arrival_time} が納品期限 {deadline_label} を過ぎます。"
             "出発時刻を早めることを検討してください。"
         )
     return reasons
@@ -205,14 +223,18 @@ def _build_summary_message(
     estimated_arrival_time: str,
     delivery_conflict: bool,
     arrival_deadline: str | None,
+    deadline_label: str | None,
+    compliance: ContinuousDrivingCheck | None,
 ) -> str:
     if selected is not None:
         message = (
             f"{selected.name}で{target}分の休憩を取る計画です"
             f"（休憩 {rest_start_time}〜{rest_end_time}、到着予定 {estimated_arrival_time}）。"
         )
-        if delivery_conflict:
-            message += f"納品期限 {arrival_deadline} を過ぎるため、出発時刻を早めてください。"
+        if compliance is not None and compliance.status != "compliant":
+            message += "連続運転時間が4時間を超えるため、休憩地点の確認が必要です。"
+        if delivery_conflict and deadline_label is not None:
+            message += f"納品期限 {deadline_label} を過ぎるため、出発時刻を早めてください。"
         return message
 
     if threshold < STOPS[0].minutes_from_start:
@@ -226,15 +248,45 @@ def _build_summary_message(
     )
 
 
+def _resolve_deadline(
+    service_date: date,
+    departure_time: str,
+    departure_at: datetime,
+    arrival_deadline: str | None,
+) -> datetime | None:
+    """Resolve an HH:MM deadline to the next occurrence at or after departure.
+
+    A deadline earlier than the clock time of departure is treated as the
+    following day (e.g. 23:30 departure, 02:00 deadline -> next day 02:00).
+    """
+    if arrival_deadline is None:
+        return None
+    deadline_at = combine_local(service_date, arrival_deadline)
+    if deadline_at < departure_at:
+        deadline_at += timedelta(days=1)
+    return deadline_at
+
+
+def _deadline_label(deadline_at: datetime | None, departure_at: datetime) -> str | None:
+    if deadline_at is None:
+        return None
+    if deadline_at.date() != departure_at.date():
+        return f"{deadline_at.strftime('%H:%M')}（翌日）"
+    return deadline_at.strftime("%H:%M")
+
+
 def recommend(request: PlannerRequest) -> dict[str, Any]:
     """Compute a rest-stop recommendation for the synthetic corridor."""
+    service_date = request.service_date
     departure = parse_hhmm(request.departure_time)
+    departure_at = combine_local(service_date, request.departure_time)
     target = request.rest_target_minutes
     delay = request.traffic_delay_minutes
     threshold = target - request.advance_minutes - delay
-    deadline = (
-        parse_hhmm(request.arrival_deadline) if request.arrival_deadline is not None else None
+    deadline_at = _resolve_deadline(
+        service_date, request.departure_time, departure_at, request.arrival_deadline
     )
+    deadline_label = _deadline_label(deadline_at, departure_at)
 
     evaluations = _evaluate_stops(request, threshold)
     feasible_stops = [stop for stop in STOPS if evaluations[stop.id].feasible]
@@ -242,30 +294,48 @@ def recommend(request: PlannerRequest) -> dict[str, Any]:
         max(feasible_stops, key=lambda stop: stop.minutes_from_start) if feasible_stops else None
     )
 
-    arrival_abs = departure + TOTAL_FREE_FLOW_MINUTES + delay + target
-    estimated_arrival_time = format_hhmm(arrival_abs)
-    delivery_conflict = deadline is not None and (arrival_abs % MINUTES_PER_DAY) > deadline
+    arrival_at = departure_at + timedelta(
+        minutes=TOTAL_FREE_FLOW_MINUTES + delay + target
+    )
+    estimated_arrival_time = arrival_at.strftime("%H:%M")
+    delivery_conflict = deadline_at is not None and arrival_at > deadline_at
 
+    rest_start_at: datetime | None = None
+    rest_end_at: datetime | None = None
+    compliance: ContinuousDrivingCheck | None = None
     if selected is not None:
-        rest_start_abs = departure + selected.minutes_from_start
-        rest_start_time: str | None = format_hhmm(rest_start_abs)
-        rest_end_time: str | None = format_hhmm(rest_start_abs + target)
-    else:
-        rest_start_time = None
-        rest_end_time = None
+        rest_start_at = departure_at + timedelta(minutes=selected.minutes_from_start)
+        rest_end_at = rest_start_at + timedelta(minutes=target)
+        compliance = evaluate_continuous_driving(
+            first_leg_minutes=selected.minutes_from_start,
+            second_leg_minutes=TOTAL_FREE_FLOW_MINUTES - selected.minutes_from_start,
+            rest_minutes=target,
+        )
+
+    rest_start_time = rest_start_at.strftime("%H:%M") if rest_start_at is not None else None
+    rest_end_time = rest_end_at.strftime("%H:%M") if rest_end_at is not None else None
 
     return {
         "outcome": "ok" if selected is not None else "replan",
+        "service_date": service_date.isoformat(),
         "selected_stop": selected.id if selected is not None else None,
         "stop_name": selected.name if selected is not None else None,
         "stop_minutes_from_start": selected.minutes_from_start if selected is not None else None,
         "rest_minutes": target,
         "departure_time": request.departure_time,
+        "departure_at": format_local_datetime(departure_at),
         "rest_start_time": rest_start_time,
         "rest_end_time": rest_end_time,
+        "rest_start_at": format_local_datetime(rest_start_at) if rest_start_at else None,
+        "rest_end_at": format_local_datetime(rest_end_at) if rest_end_at else None,
         "estimated_arrival_time": estimated_arrival_time,
+        "estimated_arrival_at": format_local_datetime(arrival_at),
+        "arrival_deadline_at": (
+            format_local_datetime(deadline_at) if deadline_at is not None else None
+        ),
         "delay_minutes": delay,
         "delivery_conflict": delivery_conflict,
+        "compliance": compliance.as_dict() if compliance is not None else None,
         "reasons": _build_reasons(
             request=request,
             evaluations=evaluations,
@@ -273,6 +343,7 @@ def recommend(request: PlannerRequest) -> dict[str, Any]:
             threshold=threshold,
             estimated_arrival_time=estimated_arrival_time,
             delivery_conflict=delivery_conflict,
+            deadline_label=deadline_label,
         ),
         "alternatives": _build_alternatives(
             evaluations=evaluations,
@@ -289,5 +360,7 @@ def recommend(request: PlannerRequest) -> dict[str, Any]:
             estimated_arrival_time=estimated_arrival_time,
             delivery_conflict=delivery_conflict,
             arrival_deadline=request.arrival_deadline,
+            deadline_label=deadline_label,
+            compliance=compliance,
         ),
     }

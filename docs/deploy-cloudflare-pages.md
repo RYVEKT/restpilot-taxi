@@ -17,7 +17,9 @@ Worker は `/restpilot` を末尾スラッシュへリダイレクトし、既�
 
 ---
 
-# Cloudflare Pages への静的デモ公開手順
+# Cloudflare Pages への静的デモ公開手順（旧方式・参考）
+
+> 現在の公開先は上記の既存ドメイン配下の `/restpilot`（Worker `restpilot-subpath`）です。以下の Cloudflare Pages（`restpilot-v2.pages.dev`）手順は前のデプロイ方式として参考に残しています。
 
 友達・仲間内に RestPilot v2 のデモを見せるための、**フロント静的配信のみ**の手順です。
 バックエンド（FastAPI / SQLite）は公開しません。

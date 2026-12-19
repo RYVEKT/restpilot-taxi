@@ -1,6 +1,6 @@
 # RestPilot v2 既知の問題・制約一覧（PROBLEMS）
 
-最終更新: 2026-12-18
+最終更新: 2026-12-19
 
 このファイルは、RestPilot v2 の実装・仕様・ドキュメントを確認して見つかった**既知の問題・制約・要確認事項**を ID 付きで管理するためのものです。新しく問題を見つけたら、既存 ID を書き換えずに新しい ID を追加し、状態を更新してください。実装の挙動と `docs/SPEC.md` が食い違う場合は、実装を正として仕様書側を直すか、バグとしてここに記録します。
 
@@ -19,14 +19,14 @@
 
 | ID | 題名 | 優先度 | 状態 |
 | --- | --- | --- | --- |
-| P-01 | 日付跨ぎの納品期限判定がバックエンドとオフラインで異なる | 中 | OPEN |
-| P-02 | オフラインの時刻パーサが `H:MM` を許容する | 低 | OPEN |
-| P-03 | オフラインの `replan` と理由文がバックエンドと一致しない | 低 | OPEN |
+| P-01 | 日付跨ぎの納品期限判定がバックエンドとオフラインで異なる | 中 | RESOLVED |
+| P-02 | オフラインの時刻パーサが `H:MM` を許容する | 低 | RESOLVED |
+| P-03 | オフラインの `replan` と理由文がバックエンドと一致しない | 低 | RESOLVED |
 | P-04 | DB マイグレーションがなく、スキーマ変更時は DB 再作成が必要 | 中 | OPEN |
 | P-05 | デモ認証ヘッダーはなりすまし可能・CORS 全開放・監査/制限なし | 高 | BY DESIGN（実験版） |
 | P-06 | 休憩検知の判定ロジックが未実装（`rest_detected` はシード固定値） | 中 | OPEN |
 | P-07 | `recorded_via = vehicle_sensor` をサーバーが検証しない | 中 | OPEN |
-| P-08 | 運行日・日付の概念がなく、日付跨ぎ休憩と別日の重複判定を扱えない | 中 | OPEN |
+| P-08 | 運行日・日付の概念がなく、日付跨ぎ休憩と別日の重複判定を扱えない | 中 | RESOLVED |
 | P-09 | オフラインモードはメモリのみで永続化・再同期がない | 中 | BY DESIGN（実験版） |
 | P-10 | TomTom は 1 回の ETA 取得で 2 リクエスト消費し、固定座標・シナリオ遅れ無視 | 中 | OPEN |
 | P-11 | オフライン・UI・E2E の自動テストがない | 中 | OPEN |
@@ -35,10 +35,12 @@
 | P-14 | 作成 API が 200 を返す・モック ETA のシナリオ遅れが黙ってクランプされる | 低 | OPEN |
 | P-15 | 車両割当が 1 ドライバー : 1 車両固定で、割当変更 API・交代履歴がない | 中 | BY DESIGN（実験版） |
 | P-16 | `POST /api/plans` にべき等性がなく、再送で計画が重複する | 低 | OPEN |
-| P-17 | 料金・規約・法規・外部 API の前提が一次情報で未確認 | 中 | 要確認 |
+| P-17 | 料金・規約・法規・外部 API の前提が一次情報で未確認 | 中 | 要確認（一次情報の一部確認済み・専門家レビュー待ち） |
 | P-18 | 運行シミュレーションの地図・温度・CO2 は合成値で、実データや基準に基づかない | 中 | BY DESIGN（実験版） |
 | P-19 | 静的デモ公開（Cloudflare Pages 等）は端末内メモリのみで共有されず、公開範囲の制限も別途必要 | 中 | BY DESIGN（デモ用途） |
 | P-20 | ドライバー端末デモの配車情報・ヘルスデバイス・法定休憩 60 分はクライアント内モック／固定値 | 中 | BY DESIGN（デモ用途） |
+| P-21 | 過労運転防止選定機器・補助金への適合・連携方針が未決定 | 中 | 要確認 |
+| P-22 | タクシーの仮眠直後問題をトラックの休憩計画と分離し、ヒアリング未実施 | 中 | 要確認 |
 
 ---
 
@@ -46,39 +48,34 @@
 
 ### P-01 日付跨ぎの納品期限判定がバックエンドとオフラインで異なる
 
-- **優先度 / 状態**: 中 / OPEN
-- **場所**: `backend/app/planner.py:105-107`、`mobile/src/lib/planner.ts:116-124`
-- **内容**:
-  - バックエンド: `delivery_conflict = deadline is not None and (arrival_abs % 1440) > deadline`（到着時刻を 24 時間で折り返した HH:MM と期限を比較）。
-  - オフライン: `deliveryConflict = arrivalTotal >= 1440 || arrivalTotal > deadline`（翌日以降に跨る到着は常に conflict）。
-- **影響**: 到着見込みが日付を跨ぐ入力（例: 22:00 出発、期限 01:00 など）で、同じ入力でもオンラインとオフラインで `delivery_conflict` が食い違う。現行 UI の出発時刻は 07:00〜11:00 のみなので通常操作では発生しにくいが、API を直接使う場合や将来の時刻拡張で顕在化する。
-- **対応方針**: どちらかの規則に統一する。運行日・日付を持たせる P-08 の対応と合わせて「絶対時刻で比較する」設計に寄せるのが望ましい。少なくとも日付跨ぎのケースをバックエンド・モバイル双方のテストに追加する。
+- **優先度 / 状態**: 中 / RESOLVED（2026-12-19）
+- **場所**: `backend/app/planner.py`、`backend/app/timeutils.py`、`mobile/src/lib/planner.ts`
+- **内容（修正前）**: バックエンドは到着時刻を 24 時間で折り返した HH:MM と期限を比較し、オフラインは翌日以降に跨る到着を常に conflict としていた。日付跨ぎの入力で `delivery_conflict` が食い違っていた。
+- **修正内容**: 運行日 `service_date` と絶対ローカル日時（`YYYY-MM-DDTHH:MM`）を導入し、納品期限を「出発日以降の最初の HH:MM（出発より前なら翌日）」として絶対時刻に解決し、`estimated_arrival_at > arrival_deadline_at` で比較するようバックエンド・オフラインを統一した。到着が期限内ちょうどなら conflict なし。`replan` 時も `delivery_conflict` を計算し、理由を追加する。
+- **確認**: `backend/tests/test_planner.py` の日付跨ぎ・年跨ぎ、`backend/tests/test_api.py::test_night_plan_uses_absolute_dates_and_next_day_deadline`、`mobile/src/lib/planner.test.ts` の night deadline / service date / display helpers、`mobile/src/lib/offline.test.ts` の夜間ケース。
 
 ### P-02 オフラインの時刻パーサが `H:MM` を許容する
 
-- **優先度 / 状態**: 低 / OPEN
-- **場所**: `backend/app/timeutils.py:8`（`^([01]\d|2[0-3]):[0-5]\d$`）、`mobile/src/lib/planner.ts:21-28`（`^(\d{1,2}):(\d{2})$` と `trim()`）、`mobile/src/lib/planner.test.ts:68`（`isValidClock('9:05') === true` を期待）
-- **内容**: バックエンドは 2 桁ゼロ埋めの `HH:MM` のみ受理するが、オフライン計算は `9:05` や前後空白付きの入力を受理する。
-- **影響**: オフライン時は `9:05` で提案・保存できてしまうが、同じ入力を API に送ると 422 になる。オンライン復帰後に挙動が変わる。
-- **対応方針**: `parseClock` をバックエンドと同じ厳密な形式に揃え、テスト（`planner.test.ts`）も `9:05` を不正とする。P-01〜P-03 をまとめて直す際に修正する。
+- **優先度 / 状態**: 低 / RESOLVED（2026-12-19）
+- **場所**: `backend/app/timeutils.py`、`mobile/src/lib/planner.ts`
+- **内容（修正前）**: バックエンドは 2 桁ゼロ埋めの `HH:MM` のみ受理するが、オフライン計算は `9:05` や前後空白付きの入力を受理していた。
+- **修正内容**: オフラインの `parseClock` / `isValidClock` をバックエンドと同じ厳密な `^([01]\d|2[0-3]):[0-5]\d$` に揃え、`9:05`・空白付き・24:00 等を不正とした。`service_date` も `YYYY-MM-DD` の実在日付に限定した。
+- **確認**: `mobile/src/lib/planner.test.ts` の `clock math wraps past midnight and rejects non-padded clock input`、`service date validation rejects impossible dates and supports year rollover`。
 
 ### P-03 オフラインの `replan` と理由文がバックエンドと一致しない
 
-- **優先度 / 状態**: 低 / OPEN
-- **場所**: `backend/app/planner.py:107,117-158,160-200`、`mobile/src/lib/planner.ts:83-111,126-154`
-- **内容**:
-  - オフラインの `replan` 戻り値は `delivery_conflict: false` 固定（`planner.ts:107`）で、納品期限の警告理由も出さない。バックエンドは選択の有無にかかわらず `delivery_conflict` を計算し、`true` なら理由を追加する（`planner.py:107,154-158`）。
-  - `reasons` の文言・件数・順番、`alternatives` の理由文、`message` の文言がオンラインとオフラインで異なる（判定結果の地点・時刻は基本的に同じ）。
-  - オフラインの `alternatives` は条件を満たす非選択候補にも「出発からX分地点。Y分の休憩を取れます。」と表示する（`planner.ts:69-81`）。
-- **影響**: 画面表示・警告の有無が接続状態で変わる。同じ入力の結果を比較するテストや監査で差異が出る。
-- **対応方針**: 提案ロジックと理由文の生成を共有できる形に寄せるか、完全一致をテストで固定する。すぐに直さない場合は「オフラインは簡易表示」と UI / 仕様に明記する。
+- **優先度 / 状態**: 低 / RESOLVED（2026-12-19）
+- **場所**: `backend/app/planner.py`、`mobile/src/lib/planner.ts`
+- **内容（修正前）**: オフラインの `replan` は `delivery_conflict: false` 固定で納品期限の理由も出さず、`reasons` / `alternatives` / `message` の文言もバックエンドと異なっていた。
+- **修正内容**: オフラインの `recommendPlan` をバックエンドと同じ規則・同じ日本語文言に揃えた。`replan` でも絶対時刻で `delivery_conflict` を計算し、選択理由（2〜4件）・非選択候補理由・再計画助言・message の文言と順序を一致させた。`compliance` 警告も `reasons` には入れず `compliance` と `message` 追記で表現し、両実装で同じにした。
+- **確認**: `mobile/src/lib/planner.test.ts` の各シナリオ、`mobile/src/lib/driverDemo.test.ts`、バックエンドの `tests/test_planner.py` / `tests/test_api.py`。完全一致の自動比較テストはないため、今後の文言変更は両方＋テストを同時更新する。
 
 ### P-04 DB マイグレーションがなく、スキーマ変更時は DB 再作成が必要
 
 - **優先度 / 状態**: 中 / OPEN
 - **場所**: `backend/app/database.py:40-45`（`Base.metadata.create_all(engine)` のみ）、`READMEAI.txt` の DB 再作成手順
 - **影響**: モデルに列を追加・変更しても既存の `backend/restpilot.db` には反映されず、起動時やクエリ時にエラーになる。実験版では DB を削除して再シードする運用で回避しているが、データは失われる。
-- **対応方針**: Alembic などのマイグレーションを導入し、起動時またはデプロイ時に適用する。導入まではスキーマ変更時に DB 削除・再シードを周知する（`docs/how-to-use.md` に記載済み）。
+- **対応方針**: Alembic などのマイグレーションを導入し、起動時またはデプロイ時に適用する。導入まではスキーマ変更時に DB 削除・再シードを周知する（`docs/how-to-use.md` に記載済み）。2026-12-19 の `service_date`・絶対時刻・`compliance` 追加でもスキーマが変わったため、`backend/restpilot.db` は削除して再シードした。
 
 ### P-05 デモ認証ヘッダーはなりすまし可能・CORS 全開放・監査/制限なし
 
@@ -106,11 +103,17 @@
 
 ### P-08 運行日・日付の概念がなく、日付跨ぎ休憩と別日の重複判定を扱えない
 
-- **優先度 / 状態**: 中 / OPEN
-- **場所**: `backend/app/models.py:92-136`、`backend/app/schemas.py:85-89`（`actual_end_time <= actual_start_time` を 422）、`backend/app/main.py:277-291`（同じドライバーの全実績を HH:MM のみで重複判定）、`backend/app/main.py:327-342`（履歴は `created_at DESC, id DESC`）
-- **内容**: `Plan` と `RestRecord` は運行日や日付を持たず、時刻は `HH:MM` 文字列のみ。予定・実績とも日付をまたぐこと（例: 23:30〜00:30）はできず、実績の重複チェックは日付を無視して全履歴の HH:MM を比較する。履歴の並び順は計画保存時刻順で、運行日順ではない。
-- **影響**: 夜間運行・複数日運行・日をまたぐ休憩を扱えない。別日の同じ時間帯に実績を記録すると重複と誤判定される。履歴の順序が運行順と一致しない。
-- **対応方針**: 運行日（service date）とタイムゾーン付きの日時（または分単位の絶対時刻）を導入し、重複判定を同一運行日・同一ドライバー単位にする。履歴は運行日・出発時刻で並べる。導入までは「同日・HH:MM のみ」という制約を仕様・UI で明示する。
+- **優先度 / 状態**: 中 / RESOLVED（2026-12-19）
+- **場所**: `backend/app/models.py`、`backend/app/schemas.py`、`backend/app/services.py`、`backend/app/planner.py`、`backend/app/timeutils.py`、`mobile/src/lib/planner.ts`、`mobile/src/lib/offline.ts`
+- **内容（修正前）**: `Plan` と `RestRecord` は運行日や日付を持たず、時刻は `HH:MM` 文字列のみ。予定・実績とも日付をまたぐこと（例: 23:30〜00:30）はできず、実績の重複チェックは日付を無視して全履歴の HH:MM を比較していた。履歴の並び順は計画保存時刻順だった。
+- **修正内容**:
+  - `Plan` / `RestRecord` に `service_date`（運行日、`YYYY-MM-DD`）と絶対ローカル日時（`departure_at` / `rest_start_at` / `rest_end_at` / `estimated_arrival_at` / `arrival_deadline_at` / `actual_start_at` / `actual_end_at`）を追加。既存の `HH:MM` 列は表示・後方互換のため残した。
+  - プランナーは `service_date` を入力に追加（省略時はサーバー/端末のローカル当日）。納品期限は「出発時刻以降の最初の HH:MM」（出発より前の時刻は翌日）として絶対時刻に解決する。
+  - 実績記録は `service_date`（休憩開始日）を任意入力とし、省略時は計画の運行日から推定（出発より前の時刻は翌日）。終了時刻が開始時刻以前なら翌日として扱う。開始＝終了は 422、実績休憩が 12 時間超は 422、開始が出発前・到着予定後は 422。重複判定は同一ドライバーの絶対時刻の半開区間 `[start, end)` で行う。
+  - 履歴・配車概要は `service_date DESC, departure_at DESC, id DESC`（配車の最新実績は `actual_start_at DESC`）で並べる。
+  - モバイルのオフラインストアと画面も同じモデル・検証・表示（日付を跨ぐ場合のみ日付表示）に合わせた。
+- **確認**: `backend/tests/test_planner.py` の日付跨ぎ・年跨ぎ、`backend/tests/test_api.py` の夜間計画・翌日納期・日付跨ぎ休憩・明示 `service_date`・絶対日時重複、`mobile/src/lib/offline.test.ts` の夜間/日付跨ぎ検証。
+- **残る制約**: タイムゾーンは日本ローカル固定（TZ 変換なし）。複数日運行・複数休憩日の管理は未対応。DB マイグレーションはないため、既存 DB は再作成が必要（P-04）。
 
 ### P-09 オフラインモードはメモリのみで永続化・再同期がない
 
@@ -136,9 +139,9 @@
 ### P-11 オフライン・UI・E2E の自動テストがない
 
 - **優先度 / 状態**: 中 / OPEN
-- **場所**: `backend/tests/test_api.py`（66 件）、`backend/tests/test_planner.py`（12 件）、`backend/tests/test_traffic.py`（24 件）、`mobile/src/lib/planner.test.ts`（7 件）、`mobile/src/lib/simulation.test.ts`（12 件）、`mobile/src/lib/offline.test.ts`（3 件）、`mobile/src/lib/driverDemo.test.ts`（5 件）、`mobile/src/lib/driverJourney.test.ts`（2 件）
-- **内容**: 自動テストはバックエンドとモバイルの計算ロジック・オフラインストア（`planner`・`simulation`・`offline`・`driverDemo`・`driverJourney`、計 29 件）に限られる。`offline.test.ts` はオフラインストアの計画保存・実績記録・配車概要の基本 3 件のみ検証し、`mobile/src/lib/client.ts`（`OFFLINE_ONLY` を含む）、画面コンポーネント、画面遷移、E2E、実機 Android、実際の TomTom API は自動テストされていない。`simulation.test.ts` は `/simulation` の計算ロジック 12 件、`driverDemo.test.ts` は端末デモのモック配車・自動選択 5 件を検証するが、画面描画・アニメーション・操作の自動テストはない。Playwright による画面確認はリポジトリ外の一時スクリプトで手動実施した（`C:\Users\kojim\AppData\Local\Temp\opencode\shoot-restpilot.cjs`・`shoot-simulation.cjs`・`verify-optimizer.cjs`・`verify-static-https.cjs`・`verify-driver-demo.cjs`、2026-12-18 時点）。
-- **影響**: UI 変更やオフラインロジックの退行を CI で検出できない。P-01〜P-03 の差異もテストで固定されていない。
+- **場所**: `backend/tests/test_api.py`（77 件）、`backend/tests/test_compliance.py`（11 件）、`backend/tests/test_planner.py`（14 件）、`backend/tests/test_traffic.py`（24 件）、`mobile/src/lib/planner.test.ts`（13 件）、`mobile/src/lib/simulation.test.ts`（12 件）、`mobile/src/lib/offline.test.ts`（5 件）、`mobile/src/lib/driverDemo.test.ts`（5 件）、`mobile/src/lib/driverJourney.test.ts`（2 件）
+- **内容**: 自動テストはバックエンド（計 126 件）とモバイルの計算ロジック・オフラインストア（`planner`・`simulation`・`offline`・`driverDemo`・`driverJourney`、計 37 件）に限られる。2026-12-19 に夜間・日付跨ぎ、改善基準告示の連続運転時間チェック、日付跨ぎ実績の検証を追加した。ただし `mobile/src/lib/client.ts`（`OFFLINE_ONLY` を含む）、画面コンポーネント、画面遷移、E2E、実機 Android、実際の TomTom API は自動テストされていない。`simulation.test.ts` は `/simulation` の計算ロジック 12 件、`driverDemo.test.ts` は端末デモのモック配車・自動選択 5 件を検証するが、画面描画・アニメーション・操作の自動テストはない。Playwright による画面確認はリポジトリ外の一時スクリプトで手動実施した（`C:\Users\kojim\AppData\Local\Temp\opencode\shoot-restpilot.cjs`・`shoot-simulation.cjs`・`verify-optimizer.cjs`・`verify-static-https.cjs`・`verify-driver-demo.cjs`、2026-12-18 時点）。
+- **影響**: UI 変更やオフラインロジックの退行を CI で検出できない。バックエンドとオフラインの文言一致（P-03）は両方のテストで同じ期待値を持つ形だが、両実装の出力を直接突き合わせる自動比較テストはない。
 - **対応方針**: オフライン実装の単体テスト、React Native Testing Library 等による画面テスト、Playwright 等の E2E テストをリポジトリ内に追加する。TomTom はモック transport を使うテスト（既存）に加え、必要ならステージングで実 API のスモークテストを行う。
 
 ### P-12 計画に保存しない入力があり、監査目的の再現性が弱い
@@ -183,11 +186,17 @@
 
 ### P-17 料金・規約・法規・外部 API の前提が一次情報で未確認
 
-- **優先度 / 状態**: 中 / 要確認
-- **場所**: `docs/restpilot-v2-research.xlsx`、`docs/restpilot-v2-spec-proposal-poc.pdf`、`docs/vehicle-linked-evolution.md`
-- **内容**: TomTom の無料枠・料金（情報源で表記が異なる）、JARTIC オープンデータの利用条件、NEXCO 中日本のリアルタイム情報の再配信可否、b.ring（株式会社APPOSTER JAPAN）の公開 API 有無、デジタルタコグラフ各ベンダーの CSV/API 仕様、改善基準告示（令和4年厚生労働省告示第367号、2024-04-01 適用）の解釈、有料駐車場・休憩施設の実データ、料金試算の前提、KPI は、公開情報や仮説に基づく記載を含む。UI の「モック」データと実データを混同してはならない。
+- **優先度 / 状態**: 中 / 要確認（2026-12-19: 改善基準告示・過労運転防止選定機器の一次情報を確認、労務専門家レビュー待ち）
+- **場所**: `docs/restpilot-v2-research.xlsx`、`docs/restpilot-v2-spec-proposal-poc.pdf`、`docs/vehicle-linked-evolution.md`、`docs/regulatory-notes.md`
+- **内容**: TomTom の無料枠・料金（情報源で表記が異なる）、JARTIC オープンデータの利用条件、NEXCO 中日本のリアルタイム情報の再配信可否、b.ring（株式会社APPOSTER JAPAN）の公開 API 有無、デジタルタコグラフ各ベンダーの CSV/API 仕様、有料駐車場・休憩施設の実データ、料金試算の前提、KPI は、公開情報や仮説に基づく記載を含む。UI の「モック」データと実データを混同してはならない。
+- **確認済み（2026-12-19、詳細は `docs/regulatory-notes.md`）**:
+  - 改善基準告示（平成元年労働省告示第7号、令和4年厚生労働省告示第367号改正、2024-04-01 適用）の条文・通達・Q&A を厚生労働省の一次情報で確認した。トラック（第4条）とタクシー（第2条）は別制度。
+  - 貨物（第4条第1項7号）の連続運転時間は 4 時間以内、道路事情上 SA/PA 等に駐停車できない場合に限り 4 時間 30 分まで延長可能（1回の連続運転につき1回限り・計画前提不可）。運転の中断は1回おおむね10分以上・合計30分以上（Q&A 3-7 / 3-10 / 3-11）。
+  - 国土交通省の「過労運転防止**選定**機器」（令和8年度被害者保護増進等事業費補助金）の概要と enstem「Nobi for Driver」（K4048、令和5年度から4年連続選定）を確認した。RestPilot は選定機器ではない（P-21）。
+  - 京王自動車の公募テーマ No. 2609-07 は「居眠り運転事故の防止」であり、特定事故の車番ではなく公募テーマ番号。タクシーの仮眠直後問題はトラックの休憩計画と分離する（P-22）。
+- **未確認・残り**: 改善基準告示の実装解釈・画面文言の妥当性は労務の専門家によるレビューが未実施（P-17 の残タスク）。TomTom・JARTIC・NEXCO・b.ring・デジタコ・有料駐車場・料金試算・KPI の一次情報確認も未完了。
 - **影響**: 料金・契約条件・法令遵守・導入判断（Go/No-Go）の根拠としては不十分。誤った前提で見積もりや提案をするとビジネス上のリスクになる。
-- **対応方針**: 契約・投資判断の前に、各ベンダー・省庁・自治体・NEXCO/JARTIC の公式ページや契約窓口で一次情報を確認し、確認日・担当・根拠 URL を `docs/restpilot-v2-research.xlsx` に記録する。本プロジェクトは法務・労務・医療の助言を行わない。専門家の確認が必要。
+- **対応方針**: 契約・投資判断の前に、各ベンダー・省庁・自治体・NEXCO/JARTIC の公式ページや契約窓口で一次情報を確認し、確認日・担当・根拠 URL を `docs/restpilot-v2-research.xlsx` に記録する。本プロジェクトは法務・労務・医療の助言を行わない。専門家の確認が必要。**次アクション**: 社会保険労務士等の労務の専門家 1 名に `docs/regulatory-notes.md` 5.1 の論点をレビューしてもらう（1回・未実施）。
 
 ### P-18 運行シミュレーションの地図・温度・CO2 は合成値で、実データや基準に基づかない
 
@@ -214,10 +223,26 @@
 - **影響**: 実運用の配車システム連携・健康データ取得・法令準拠の判断には使えない。睡眠・体調を確認して体調が悪い場合に計画を止める旧画面のゲートは端末デモにはない（注意文のみ）。画面の注記とモック表記を消して実データ連携と誤認させてはならない。
 - **対応方針**: 実配車システム API（認証・運行割当）と Health Connect（端末内取得）の接続設計を行い、法定休憩時間は運行管理者・労務の確認したルールをマスター化する。それまではクライアント内モック・「要確認」注記を維持し、静的デモでは API リクエスト 0 を保つ。
 
+### P-21 過労運転防止選定機器・補助金への適合・連携方針が未決定
+
+- **優先度 / 状態**: 中 / 要確認
+- **場所**: `docs/regulatory-notes.md` 3 章、`backend/app/compliance.py`、`backend/app/models.py`、`backend/app/seed.py`
+- **内容**: 国土交通省の令和8年度「過労運転防止に資する機器」選定要領・選定機器一覧と、令和8年度被害者保護増進等事業費補助金「過労運転防止のための先進的な取り組みに対する支援」を確認した。RestPilot は選定機器ではなく（選定申請もしていない）、点呼・疲労測定・睡眠測定・運行管理機器（デジタコ等）の機能も持たない。車両センサーはシード固定値、健康データは端末内モックのみ。選定機器ベンダー（例: enstem「Nobi for Driver」K4048）との連携も未実装。令和8年度分の補助金申請受付は 2026-10-22 時点で予算上限に達して終了している。
+- **影響**: RestPilot を「過労運転防止選定機器」として販売・説明することはできない。SME 運送事業者が補助金を当てに導入できる機器として提案できない。補助金ありきの見積もり・効果試算は誤解を招く。タクシー・バスへの展開は業種ごとに制度が異なる（P-22）。
+- **対応方針**: 事業判断として、(a) 休憩計画・実績・警告の画面に限定し選定機器・デジタコ等との併用前提にする（現状の延長）、(b) 選定機器・運行管理システムの API と連携する、(c) ハードウェア／生体センサーのパートナーを得て自ら選定を目指す、のどれを取るか決める。次年度の公募要領・対象機器一覧・申請期間を公式ページで確認する。詳細なギャップ分析は `docs/regulatory-notes.md` 3.2〜3.3。
+
+### P-22 タクシーの仮眠直後問題をトラックの休憩計画と分離し、ヒアリング未実施
+
+- **優先度 / 状態**: 中 / 要確認
+- **場所**: `docs/regulatory-notes.md` 4 章、`docs/SPEC.md`、`mobile/src/lib/driverDemo.ts`
+- **内容**: タクシーは改善基準告示第2条（一般乗用旅客自動車運送事業）で、トラック第4条とは拘束時間・休息期間・仮眠のルールが異なり、「連続運転時間4時間以内」の規定は置かれていない。京王自動車の公募テーマ No. 2609-07「居眠り運転事故の防止」は、休憩の有無にかかわらず眠気による事故・仮眠直後の事故が起きているとして、眠気検知ツールと仮眠・休憩の取り方の見直しを求めている。RestPilot のトラック向け休憩計画・連続運転時間チェックはこの問題にそのまま使えない。タクシードライバーへのヒアリングは未実施。
+- **影響**: タクシーの仮眠問題に RestPilot の4時間ルールや「30分休憩でリセット」を当てはめると誤った説明になる。仮眠前後の確認実態・阻害要因が未整理のまま機能追加すると、現場の運用と合わない。
+- **対応方針**: トラック向け機能とタクシー向け機能を分離する。`docs/regulatory-notes.md` 4.4 の質問でタクシードライバー（1名〜）にヒアリングし、4.5 のテンプレートで匿名化して「休憩が取れた条件／取れなかった阻害要因／仮眠前後の確認行動」を整理する。その結果を要件に反映し、既存のトラック向け画面・文言にタクシー向けの法定判定を混ぜない。ヒアリング結果は P-17 の専門家レビュー材料にもする。
+
 ---
 
 ## 補足
 
-- バックエンドとオフラインの既知の差異（P-01〜P-03）は、**オンライン時はバックエンドが正**（`docs/SPEC.md` 5 章）。オフライン時に表示される結果は参考情報として扱う。
+- バックエンドとオフラインの計算結果・理由文は P-01〜P-03 の修正で揃えた。**オンライン時はバックエンドが正**（`docs/SPEC.md` 5 章）。オフライン時に表示される結果は参考情報として扱う。
 - プライバシー境界（睡眠・体調などの健康データを端末外に送らない、API の `extra="forbid"` を維持する）は、修正・拡張のたびに必ずテストで確認する。
 - 問題を修正したら、このファイルの状態を `RESOLVED` にし、修正内容・確認したテスト・関連ファイルを追記する。ID は再利用しない。

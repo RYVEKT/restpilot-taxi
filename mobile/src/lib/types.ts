@@ -4,6 +4,7 @@ export type ParkingStatus = 'available' | 'uncertain' | 'full';
 export type ParkingFeedback = 'available' | 'full' | 'unknown';
 export type RecordedVia = 'manual' | 'vehicle_sensor';
 export type StopId = 'A' | 'B' | 'C';
+export type ComplianceStatus = 'compliant' | 'exception_required' | 'violation';
 
 export interface StopInfo {
   id: StopId;
@@ -31,6 +32,8 @@ export interface EtaInfo {
 export type ParkingMap = Record<StopId, ParkingStatus>;
 
 export interface PlanRequest {
+  /** 運行日 (YYYY-MM-DD). Omitted -> server/device local today. */
+  service_date?: string;
   departure_time: string;
   rest_target_minutes: number;
   advance_minutes: number;
@@ -46,18 +49,36 @@ export interface Alternative {
   reason: string;
 }
 
+export interface Compliance {
+  rule: string;
+  max_continuous_driving_minutes: number;
+  exception_max_continuous_driving_minutes: number;
+  continuous_driving_minutes: number;
+  rest_minutes: number;
+  rest_meets_minimum: boolean;
+  status: ComplianceStatus;
+  note: string;
+}
+
 export interface Recommendation {
   outcome: 'ok' | 'replan';
+  service_date: string;
   selected_stop: StopId | null;
   stop_name: string | null;
   stop_minutes_from_start: number | null;
   rest_minutes: number;
   departure_time: string;
+  departure_at: string;
   rest_start_time: string | null;
   rest_end_time: string | null;
+  rest_start_at: string | null;
+  rest_end_at: string | null;
   estimated_arrival_time: string;
+  estimated_arrival_at: string;
+  arrival_deadline_at: string | null;
   delay_minutes: number;
   delivery_conflict: boolean;
+  compliance: Compliance | null;
   reasons: string[];
   alternatives: Alternative[];
   message: string;
@@ -104,8 +125,11 @@ export interface VehicleInfo extends VehicleSummary {
 export interface RestRecord {
   id: number;
   plan_id: number;
+  service_date: string;
   actual_start_time: string;
   actual_end_time: string;
+  actual_start_at: string;
+  actual_end_at: string;
   rest_minutes: number;
   parking_feedback: ParkingFeedback;
   recorded_via: RecordedVia;
@@ -115,6 +139,8 @@ export interface RestRecord {
 export interface RecordRestRequest {
   plan_id: number;
   parked_confirmed: boolean;
+  /** Start date of the rest. Omit to infer from the plan. */
+  service_date?: string;
   actual_start_time: string;
   actual_end_time: string;
   parking_feedback: ParkingFeedback;
@@ -124,16 +150,23 @@ export interface RecordRestRequest {
 export interface SavedPlan {
   id: number;
   driver_id: string;
+  service_date: string;
   departure_time: string;
+  departure_at: string;
   selected_stop: string;
   stop_name: string;
   stop_minutes_from_start: number;
   rest_minutes: number;
   rest_start_time: string;
   rest_end_time: string;
+  rest_start_at: string;
+  rest_end_at: string;
   estimated_arrival_time: string;
+  estimated_arrival_at: string;
+  arrival_deadline_at: string | null;
   delay_minutes: number;
   delivery_conflict: boolean;
+  compliance: Compliance | null;
   reasons: string[];
   created_at: string;
   vehicle: VehicleSummary | null;
@@ -153,18 +186,26 @@ export interface FleetDriver {
   rest_count: number;
   latest_plan: {
     id: number;
+    service_date: string;
     selected_stop: string;
     stop_name: string;
     departure_time: string;
+    departure_at: string;
     rest_start_time: string;
     rest_end_time: string;
+    rest_start_at: string;
+    rest_end_at: string;
     estimated_arrival_time: string;
+    estimated_arrival_at: string;
     created_at: string;
     has_rest: boolean;
   } | null;
   latest_rest: {
+    service_date: string;
     actual_start_time: string;
     actual_end_time: string;
+    actual_start_at: string;
+    actual_end_at: string;
     rest_minutes: number;
     parking_feedback: string;
     recorded_via: string;

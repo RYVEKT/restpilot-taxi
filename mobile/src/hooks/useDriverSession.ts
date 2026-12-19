@@ -10,6 +10,7 @@ import {
 } from '@/lib/client';
 import { errorMessage } from '@/lib/errors';
 import { formatDuration } from '@/lib/format';
+import { localTodayServiceDate } from '@/lib/planner';
 import type {
   DriverId,
   EtaInfo,
@@ -152,6 +153,7 @@ export function useDriverSession(identity: DriverId) {
 
   const buildRequest = useCallback(
     (): PlanRequest => ({
+      service_date: localTodayServiceDate(),
       departure_time: departure,
       rest_target_minutes: restTarget,
       advance_minutes: advance,

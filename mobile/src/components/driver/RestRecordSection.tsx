@@ -14,6 +14,7 @@ import {
   SectionTitle,
 } from '@/components/ui';
 import { feedbackLabel } from '@/lib/format';
+import { formatClockRange, formatRestWindow } from '@/lib/planner';
 import { colors, fontSize, radius, space, tabularNums } from '@/lib/theme';
 import type { ParkingFeedback, RecordedVia, SavedPlan, VehicleInfo } from '@/lib/types';
 
@@ -74,7 +75,11 @@ export function RestRecordSection({
             <InsetGroup style={{ marginTop: 16 }}>
               <InsetRow
                 label="休憩実績"
-                value={`${savedPlan.rest_record.actual_start_time} 〜 ${savedPlan.rest_record.actual_end_time}`}
+                value={formatClockRange(
+                  savedPlan.rest_record.service_date,
+                  savedPlan.rest_record.actual_start_at,
+                  savedPlan.rest_record.actual_end_at,
+                )}
                 sub={`${savedPlan.rest_record.rest_minutes}分`}
                 tone="accent"
               />
@@ -96,8 +101,15 @@ export function RestRecordSection({
         ) : (
           <>
             <Text style={styles.emptyText}>
-              駐車できたら、実際の休憩を記録します。予定：{savedPlan.rest_start_time}〜
-              {savedPlan.rest_end_time}（{savedPlan.rest_minutes}分）
+              駐車できたら、実際の休憩を記録します。予定：
+              {formatRestWindow(
+                savedPlan.service_date,
+                savedPlan.rest_start_at,
+                savedPlan.rest_end_at,
+                savedPlan.rest_start_time,
+                savedPlan.rest_end_time,
+              )}
+              （{savedPlan.rest_minutes}分）
             </Text>
 
             {detectedRest ? (

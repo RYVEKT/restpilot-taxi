@@ -15,7 +15,12 @@ from .database import init_database, make_engine, make_session_factory
 from .models import Company, Driver, Plan, RestRecord, Vehicle
 from .planner import recommend
 from .schemas import PlannerRequest
-from .timeutils import utc_now_iso
+from .timeutils import (
+    combine_local,
+    format_local_datetime,
+    parse_service_date,
+    utc_now_iso,
+)
 
 DEMO_COMPANY_ID = "demo-company"
 DEMO_COMPANY_NAME = "デモ運輸"
@@ -143,27 +148,40 @@ def seed_database(
                 company_id=DEMO_COMPANY_ID,
                 driver_id=SAMPLE_DRIVER_ID,
                 vehicle_id=SAMPLE_VEHICLE_ID,
+                service_date=recommendation["service_date"],
                 departure_time=recommendation["departure_time"],
+                departure_at=recommendation["departure_at"],
                 selected_stop=recommendation["selected_stop"],
                 stop_name=recommendation["stop_name"],
                 stop_minutes_from_start=recommendation["stop_minutes_from_start"],
                 rest_minutes=recommendation["rest_minutes"],
                 rest_start_time=recommendation["rest_start_time"],
                 rest_end_time=recommendation["rest_end_time"],
+                rest_start_at=recommendation["rest_start_at"],
+                rest_end_at=recommendation["rest_end_at"],
                 estimated_arrival_time=recommendation["estimated_arrival_time"],
+                estimated_arrival_at=recommendation["estimated_arrival_at"],
+                arrival_deadline_at=recommendation["arrival_deadline_at"],
                 delay_minutes=recommendation["delay_minutes"],
                 delivery_conflict=recommendation["delivery_conflict"],
+                compliance=recommendation["compliance"],
                 reasons=recommendation["reasons"],
                 created_at=timestamp,
             )
             session.add(plan)
             session.flush()
+            service_date = parse_service_date(recommendation["service_date"])
+            actual_start_at = combine_local(service_date, SAMPLE_ACTUAL_START)
+            actual_end_at = combine_local(service_date, SAMPLE_ACTUAL_END)
             session.add(
                 RestRecord(
                     plan_id=plan.id,
                     driver_id=SAMPLE_DRIVER_ID,
+                    service_date=actual_start_at.date().isoformat(),
                     actual_start_time=SAMPLE_ACTUAL_START,
                     actual_end_time=SAMPLE_ACTUAL_END,
+                    actual_start_at=format_local_datetime(actual_start_at),
+                    actual_end_at=format_local_datetime(actual_end_at),
                     rest_minutes=60,
                     parking_feedback=SAMPLE_PARKING_FEEDBACK,
                     recorded_via="vehicle_sensor",

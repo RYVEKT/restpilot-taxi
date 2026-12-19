@@ -2,10 +2,15 @@
 
 Every request model forbids unknown fields (extra="forbid") so that data such
 as sleep or health metrics is rejected with HTTP 422 instead of being stored.
+
+Plans carry a service date (運行日) plus absolute local timestamps so that
+night operations crossing midnight are represented unambiguously. The HH:MM
+fields are retained for display and backwards-compatible clients.
 """
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
@@ -17,6 +22,7 @@ ParkingFeedback = Literal["available", "full", "unknown"]
 RecordedVia = Literal["manual", "vehicle_sensor"]
 Outcome = Literal["ok", "replan"]
 AlternativeStatus = Literal["selected", "feasible", "infeasible"]
+ComplianceStatus = Literal["compliant", "exception_required", "violation"]
 
 
 def _check_hhmm(value: str) -> str:
@@ -40,6 +46,8 @@ class ParkingInput(BaseModel):
 class PlannerRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # 運行日. Omitted by older clients -> server-local today.
+    service_date: date = Field(default_factory=date.today)
     departure_time: str
     rest_target_minutes: int = Field(ge=15, le=240)
     advance_minutes: int = Field(default=0, ge=0, le=240)
@@ -65,6 +73,9 @@ class RestRecordCreate(BaseModel):
 
     plan_id: int = Field(ge=1)
     parked_confirmed: StrictBool
+    # Date on which the actual rest starts. Omit to infer from the plan:
+    # a clock time earlier than departure is treated as the next day.
+    service_date: Optional[date] = None
     actual_start_time: str
     actual_end_time: str
     parking_feedback: ParkingFeedback
@@ -84,8 +95,8 @@ class RestRecordCreate(BaseModel):
 
     @model_validator(mode="after")
     def _validate_time_order(self) -> "RestRecordCreate":
-        if parse_hhmm(self.actual_end_time) <= parse_hhmm(self.actual_start_time):
-            raise ValueError("休憩の終了時刻は開始時刻より後にしてください（同日の HH:MM で指定してください）。")
+        if self.actual_end_time == self.actual_start_time:
+            raise ValueError("休憩の終了時刻は開始時刻と別の時刻にしてください。")
         return self
 
 
@@ -101,18 +112,36 @@ class AlternativeOut(BaseModel):
     reason: str
 
 
+class ComplianceOut(BaseModel):
+    rule: str
+    max_continuous_driving_minutes: int
+    exception_max_continuous_driving_minutes: int
+    continuous_driving_minutes: int
+    rest_minutes: int
+    rest_meets_minimum: bool
+    status: ComplianceStatus
+    note: str
+
+
 class PlannerRecommendationOut(BaseModel):
     outcome: Outcome
+    service_date: str
     selected_stop: Optional[str]
     stop_name: Optional[str]
     stop_minutes_from_start: Optional[int]
     rest_minutes: int
     departure_time: str
+    departure_at: str
     rest_start_time: Optional[str]
     rest_end_time: Optional[str]
+    rest_start_at: Optional[str]
+    rest_end_at: Optional[str]
     estimated_arrival_time: str
+    estimated_arrival_at: str
+    arrival_deadline_at: Optional[str]
     delay_minutes: int
     delivery_conflict: bool
+    compliance: Optional[ComplianceOut]
     reasons: list[str]
     alternatives: list[AlternativeOut]
     message: str
@@ -159,8 +188,11 @@ class VehicleInfoOut(VehicleSummaryOut):
 class RestRecordOut(BaseModel):
     id: int
     plan_id: int
+    service_date: str
     actual_start_time: str
     actual_end_time: str
+    actual_start_at: str
+    actual_end_at: str
     rest_minutes: int
     parking_feedback: str
     recorded_via: str
@@ -170,16 +202,23 @@ class RestRecordOut(BaseModel):
 class SavedPlanOut(BaseModel):
     id: int
     driver_id: str
+    service_date: str
     departure_time: str
+    departure_at: str
     selected_stop: str
     stop_name: str
     stop_minutes_from_start: int
     rest_minutes: int
     rest_start_time: str
     rest_end_time: str
+    rest_start_at: str
+    rest_end_at: str
     estimated_arrival_time: str
+    estimated_arrival_at: str
+    arrival_deadline_at: Optional[str]
     delay_minutes: int
     delivery_conflict: bool
+    compliance: Optional[ComplianceOut]
     reasons: list[str]
     created_at: str
     vehicle: Optional[VehicleSummaryOut]
@@ -210,19 +249,27 @@ class FleetTotalsOut(BaseModel):
 
 class LatestPlanOut(BaseModel):
     id: int
+    service_date: str
     selected_stop: str
     stop_name: str
     departure_time: str
+    departure_at: str
     rest_start_time: str
     rest_end_time: str
+    rest_start_at: str
+    rest_end_at: str
     estimated_arrival_time: str
+    estimated_arrival_at: str
     created_at: str
     has_rest: bool
 
 
 class LatestRestOut(BaseModel):
+    service_date: str
     actual_start_time: str
     actual_end_time: str
+    actual_start_at: str
+    actual_end_at: str
     rest_minutes: int
     parking_feedback: str
     recorded_via: str

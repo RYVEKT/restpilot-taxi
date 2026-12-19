@@ -32,29 +32,32 @@ restpilot-v2/
 - 配車担当者は PC ブラウザで `/fleet`（同じ Expo アプリの Web 版）を開く想定。
 - バックエンドに接続できないとき、アプリは「オフライン表示」として端末内のモックデータで動作します（保存内容は永続化されません）。
 
-## 公開 Web デモ（Cloudflare Pages）
+## 公開 Web デモ（既存ドメインの `/restpilot`）
 
-バックエンドを起動せずにブラウザからすぐ確認できる静的 Web デモを公開しています（プロジェクト名: `restpilot-v2`）。
+バックエンドを起動せずにブラウザからすぐ確認できる静的 Web デモを、既存ドメイン配下の Worker（`restpilot-subpath`）で公開しています（DNS 追加不要。バックエンドは公開しません）。
 
-- **ホーム（ロール選択）**: <https://restpilot-v2.pages.dev/>
-- **ドライバー画面**: <https://restpilot-v2.pages.dev/driver>（1 台の端末モック、`demo-01` 固定）
-- **配車ダッシュボード**: <https://restpilot-v2.pages.dev/fleet>
-- **運行シミュレーション**: <https://restpilot-v2.pages.dev/simulation>
+- **ホーム（ロール選択）**: <https://ryumakojima.com/restpilot/>
+- **ドライバー画面**: <https://ryumakojima.com/restpilot/driver>（1 台の端末モック、`demo-01` 固定）
+- **配車ダッシュボード**: <https://ryumakojima.com/restpilot/fleet>
+- **運行シミュレーション**: <https://ryumakojima.com/restpilot/simulation>
 
-> **補足**: `mobile/` を `expo export --platform web` で静的ビルドしたフロントエンドのみを配信しています（FastAPI バックエンドはインターネット公開しません）。`/driver` と `/fleet` は自動的に端末内モックデータによる「オフライン表示」で動作し、保存内容は永続化されません。`/simulation` はバックエンド不要のためそのまま全機能が動作します。
+> **補足**: `mobile/` を `npm run export:subpath` でビルドしたフロントエンドのみを配信しています。`/driver` と `/fleet` は自動的に端末内モックデータによる「オフライン表示」で動作し、保存内容は永続化されません。`/simulation` はバックエンド不要のためそのまま全機能が動作します。旧 Cloudflare Pages プロジェクト（`restpilot-v2`、`restpilot-v2.pages.dev`）は前のデプロイとして残っていますが、現在の公開先は上記です。
 
-再デプロイ手順（`mobile/` で実行、Node.js 22+ および `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` 設定済みの場合）:
+再デプロイ手順（`mobile/` で実行、Cloudflare にログイン済みの場合）:
 
-```bash
-npm run export:web
-wrangler pages deploy dist --project-name restpilot-v2 --branch main
+```powershell
+npm.cmd run export:subpath
+npx.cmd wrangler deploy --config hosting/wrangler.jsonc
 ```
+
+詳細は [docs/deploy-cloudflare-pages.md](docs/deploy-cloudflare-pages.md) を参照してください。
 
 ## ドキュメント
 
-- **[仕様書（SPEC）](docs/SPEC.md)** — 実装に基づく画面・提案ルール・車両/センサー・プライバシー境界・データモデル・API・テストの仕様（最終更新 2026-12-18）
+- **[仕様書（SPEC）](docs/SPEC.md)** — 実装に基づく画面・提案ルール・連続運転時間チェック・車両/センサー・プライバシー境界・データモデル・API・テストの仕様（最終更新 2026-12-19）
 - **[使い方（How to use）](docs/how-to-use.md)** — 起動方法、デモアカウント、ドライバー端末モック・運行管理ダッシュボード・運行シミュレーションの操作手順、API、車両（車台）・センサー連携のモック範囲、トラブルシューティング
-- **[既知の問題・制約（PROBLEMS）](PROBLEMS.md)** — 既知の問題・制約・要確認事項の一覧（P-01〜P-20、優先度・状態・根拠・対応方針）
+- **[既知の問題・制約（PROBLEMS）](PROBLEMS.md)** — 既知の問題・制約・要確認事項の一覧（P-01〜P-22、優先度・状態・根拠・対応方針）
+- **[規制・選定機器・タクシー調査ノート](docs/regulatory-notes.md)** — 改善基準告示・過労運転防止選定機器・補助金・タクシー仮眠直後問題の一次情報整理（未確認事項・専門家レビュー待ちを含む）
 - **[Cloudflare Pages 公開手順](docs/deploy-cloudflare-pages.md)** — フロント静的版を仲間内に公開する手順（バックエンド非公開・オフライン固定）
 - **[車両（車台）・センサー連携の進化構想](docs/vehicle-linked-evolution.md)** — 車両・センサーで何ができるか、データモデル、段階的な進め方、リスク
 - **[AI 引き継ぎ用 README（READMEAI.txt）](READMEAI.txt)** — AI / 開発者が最初に読む全体像、不変条件、コマンド、注意点
@@ -102,15 +105,15 @@ npm.cmd run web        # PC ブラウザで Web 版を確認
 - 実機の Expo Go から使う場合は、PC とスマホを同じ Wi-Fi に接続し、`EXPO_PUBLIC_API_URL` で PC の IP を指定してください（例: `$env:EXPO_PUBLIC_API_URL="http://192.168.1.10:8000"`）。未指定時は Expo の開発サーバーのホストから自動推定し、だめなら `http://127.0.0.1:8000` を使います。
 - Web 版を静的ビルドする場合: `npm.cmd run export:web`（`mobile/dist/` に出力）
 - Cloudflare Pages で仲間内に静的デモを公開する手順: [docs/deploy-cloudflare-pages.md](docs/deploy-cloudflare-pages.md)（バックエンドは公開せず、`https` 配信では自動でオフライン固定になります）
-- Lint: `npm.cmd run lint`
+- Lint: `npx eslint src`（`expo lint` ラッパーはハングするため直接実行）
 - 型チェック: `npm.cmd run typecheck`
-- 計算ロジック・オフラインストア・運行マップのテスト: `npm.cmd test`（planner 7 件 + simulation 12 件 + offline 3 件 + driverDemo 5 件 + driverJourney 2 件 = 29 件）
+- 計算ロジック・オフラインストア・運行マップのテスト: `npm.cmd test`（planner 13 件 + simulation 12 件 + offline 5 件 + driverDemo 5 件 + driverJourney 2 件 = 37 件）
 - 画面:
   - `/` — 入口 2 つ（「ドライバーが見る画面」→ `/driver`、「運行管理者が見る画面」→ `/fleet`）。`/simulation` は `/fleet` の「ライブ運行デモ」から開きます
   - `/driver` — 1 台の端末モックの中で、乗務開始 → ヘルスデバイス接続（モック）→ 配車システムから本日の運行を自動取得（モック）→ 休憩地点の自動最適化 → 計画確定 → 記録まで操作（`demo-01` 固定）
   - `/fleet` — 運行管理ダッシュボード（PC ブラウザ向け）。ドライバー一覧に `demo-01` / `demo-02` を表示
   - `/simulation` — 運行シミュレーション（合成マップ・走行アニメ・荷室温度/CO2、API/DB 不使用）
-- ドライバー端末デモの初期値: 配車システム（モック）から運行番号 `RP-204`・東京営業所（デモ）→岐阜羽島IC（デモ）・出発 08:00・納品期限 15:00・大型ウイングトラック（`品川 100 あ 12-34`）・法定休憩 60 分（デモ用固定値・要確認）を自動取得。駐車場 A 空きあり / B 空きあり / C 空き不明・渋滞遅れなしで自動最適化し、B地点 08:50〜09:50・到着予定 14:00 を提案。条件の手動編集は折りたたみ内に残しています。
+- ドライバー端末デモの初期値: 配車システム（モック）から運行番号 `RP-204`・東京営業所（デモ）→岐阜羽島IC（デモ）・出発 08:00・納品期限 15:00・大型ウイングトラック（`品川 100 あ 12-34`）・法定休憩 60 分（デモ用固定値・要確認）を自動取得。駐車場 A 空きあり / B 空きあり / C 空き不明・渋滞遅れなしで自動最適化し、海老名SA（下り・デモ） 08:50〜09:50・到着予定 14:00 を提案。この場合、休憩後の連続運転は 250 分で 4 時間を超えるため `exception_required` の警告を表示します（C・90 分なら 215 分で 4 時間以内）。条件の手動編集は折りたたみ内に残しています。
 
 ## 環境変数
 

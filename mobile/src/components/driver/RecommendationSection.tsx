@@ -14,6 +14,7 @@ import {
   InsetRow,
   SectionTitle,
 } from '@/components/ui';
+import { formatAbsoluteShort, formatRestWindow } from '@/lib/planner';
 import { colors, fontSize, radius } from '@/lib/theme';
 import type { Recommendation, SavedPlan } from '@/lib/types';
 
@@ -79,14 +80,23 @@ export function RecommendationSection({
             <InsetGroup style={{ marginTop: 16 }}>
               <InsetRow
                 label="休憩"
-                value={`${reco.rest_start_time} 〜 ${reco.rest_end_time}`}
+                value={formatRestWindow(
+                  reco.service_date,
+                  reco.rest_start_at,
+                  reco.rest_end_at,
+                  reco.rest_start_time,
+                  reco.rest_end_time,
+                )}
                 sub={`${reco.rest_minutes}分`}
                 tone="accent"
               />
-              <InsetRow label="到着予定" value={reco.estimated_arrival_time} />
+              <InsetRow
+                label="到着予定"
+                value={formatAbsoluteShort(reco.service_date, reco.estimated_arrival_at)}
+              />
               <InsetRow
                 label="出発"
-                value={`${reco.departure_time}${reco.delay_minutes > 0 ? ` ・ 渋滞遅れ +${reco.delay_minutes}分` : ''}`}
+                value={`${formatAbsoluteShort(reco.service_date, reco.departure_at)}${reco.delay_minutes > 0 ? ` ・ 渋滞遅れ +${reco.delay_minutes}分` : ''}`}
                 last
               />
             </InsetGroup>
@@ -98,6 +108,20 @@ export function RecommendationSection({
                 style={{ marginTop: 14 }}
               >
                 休憩時間は削らず、出発時刻の見直しを検討してください。
+              </Callout>
+            ) : null}
+
+            {reco.compliance && reco.compliance.status !== 'compliant' ? (
+              <Callout
+                tone="warn"
+                title={
+                  reco.compliance.status === 'exception_required'
+                    ? '連続運転時間が4時間を超えます（例外扱い）'
+                    : '連続運転時間が改善基準告示の上限を超えます'
+                }
+                style={{ marginTop: 14 }}
+              >
+                {reco.compliance.note}
               </Callout>
             ) : null}
 
@@ -132,7 +156,14 @@ export function RecommendationSection({
             {savedPlan ? (
               <Callout tone="accent" title="計画を保存しました" style={{ marginTop: 18 }}>
                 {savedPlan.stop_name} ・ {savedPlan.rest_minutes}分（
-                {savedPlan.rest_start_time}〜{savedPlan.rest_end_time}）{'\n'}
+                {formatRestWindow(
+                  savedPlan.service_date,
+                  savedPlan.rest_start_at,
+                  savedPlan.rest_end_at,
+                  savedPlan.rest_start_time,
+                  savedPlan.rest_end_time,
+                )}
+                ）{'\n'}
                 車両 {savedPlan.vehicle?.plate_number ?? '未紐付け'} ・ 下の「実績の記録」に進んでください。
               </Callout>
             ) : (

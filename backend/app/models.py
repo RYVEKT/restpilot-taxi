@@ -100,16 +100,25 @@ class Plan(Base):
     vehicle_id: Mapped[Optional[str]] = mapped_column(
         String(64), ForeignKey("vehicles.id"), nullable=True, index=True
     )
+    # 運行日 (YYYY-MM-DD) and absolute local timestamps (YYYY-MM-DDTHH:MM).
+    # The HH:MM columns below are retained for display and older clients.
+    service_date: Mapped[str] = mapped_column(String(10), nullable=False, index=True)
     departure_time: Mapped[str] = mapped_column(String(5), nullable=False)
+    departure_at: Mapped[str] = mapped_column(String(16), nullable=False)
     selected_stop: Mapped[str] = mapped_column(String(1), nullable=False)
     stop_name: Mapped[str] = mapped_column(String(100), nullable=False)
     stop_minutes_from_start: Mapped[int] = mapped_column(Integer, nullable=False)
     rest_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     rest_start_time: Mapped[str] = mapped_column(String(5), nullable=False)
     rest_end_time: Mapped[str] = mapped_column(String(5), nullable=False)
+    rest_start_at: Mapped[str] = mapped_column(String(16), nullable=False)
+    rest_end_at: Mapped[str] = mapped_column(String(16), nullable=False)
     estimated_arrival_time: Mapped[str] = mapped_column(String(5), nullable=False)
+    estimated_arrival_at: Mapped[str] = mapped_column(String(16), nullable=False)
+    arrival_deadline_at: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
     delay_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     delivery_conflict: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    compliance: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     reasons: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
 
@@ -129,8 +138,12 @@ class RestRecord(Base):
     driver_id: Mapped[str] = mapped_column(
         String(64), ForeignKey("drivers.id"), nullable=False, index=True
     )
+    # Date on which this rest starts, plus absolute local timestamps.
+    service_date: Mapped[str] = mapped_column(String(10), nullable=False, index=True)
     actual_start_time: Mapped[str] = mapped_column(String(5), nullable=False)
     actual_end_time: Mapped[str] = mapped_column(String(5), nullable=False)
+    actual_start_at: Mapped[str] = mapped_column(String(16), nullable=False)
+    actual_end_at: Mapped[str] = mapped_column(String(16), nullable=False)
     rest_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     parking_feedback: Mapped[str] = mapped_column(String(16), nullable=False)
     recorded_via: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")

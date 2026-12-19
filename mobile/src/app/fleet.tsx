@@ -20,6 +20,7 @@ import {
 import { getFleet, useApiMode } from '@/lib/client';
 import { errorMessage } from '@/lib/errors';
 import { feedbackLabel, formatTimestamp } from '@/lib/format';
+import { formatAbsoluteShort, formatClockRange, formatRestWindow } from '@/lib/planner';
 import { colors, elevation, fontSize, maxWidth, monoFont, radius, space, tabularNums } from '@/lib/theme';
 import type { FleetDriver, FleetOverview, VehicleInfo } from '@/lib/types';
 
@@ -137,12 +138,24 @@ function DriverCard({ driver, twoCol }: { driver: FleetDriver; twoCol: boolean }
             <InsetRow label="休憩地点" value={driver.latest_plan.stop_name} />
             <InsetRow
               label="休憩時間"
-              value={`${driver.latest_plan.rest_start_time} 〜 ${driver.latest_plan.rest_end_time}`}
-              sub={`出発 ${driver.latest_plan.departure_time}`}
+              value={formatRestWindow(
+                driver.latest_plan.service_date,
+                driver.latest_plan.rest_start_at,
+                driver.latest_plan.rest_end_at,
+                driver.latest_plan.rest_start_time,
+                driver.latest_plan.rest_end_time,
+              )}
+              sub={`出発 ${formatAbsoluteShort(
+                driver.latest_plan.service_date,
+                driver.latest_plan.departure_at,
+              )}`}
             />
             <InsetRow
               label="到着予定"
-              value={driver.latest_plan.estimated_arrival_time}
+              value={formatAbsoluteShort(
+                driver.latest_plan.service_date,
+                driver.latest_plan.estimated_arrival_at,
+              )}
               sub={`${formatTimestamp(driver.latest_plan.created_at)} に保存`}
               last
             />
@@ -160,7 +173,11 @@ function DriverCard({ driver, twoCol }: { driver: FleetDriver; twoCol: boolean }
           <InsetGroup>
             <InsetRow
               label="休憩実績"
-              value={`${driver.latest_rest.actual_start_time} 〜 ${driver.latest_rest.actual_end_time}`}
+              value={formatClockRange(
+                driver.latest_rest.service_date,
+                driver.latest_rest.actual_start_at,
+                driver.latest_rest.actual_end_at,
+              )}
               sub={`${driver.latest_rest.rest_minutes}分`}
               tone="accent"
             />

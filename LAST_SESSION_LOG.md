@@ -4,9 +4,83 @@
 
 ---
 
+## 2026-12-19 セッション（改善基準告示の一次情報確認・夜間/日付跨ぎ・連続運転時間チェック）
+
+### 目的
+
+レビュー指摘 4 点への対応:
+1. 改善基準告示（430 休憩など）を一次情報で確認し、ルールをテストに固定。労務専門家レビューを 1 回計画（P-17）。
+2. 夜間・日付跨ぎ運行に対応するため、運行日＋絶対時刻のデータモデルへ変更し、夜間ケースのテストを追加（P-08, P-01）。
+3. 国交省「過労運転防止選定機器」の要件と現行機能の適合可能性・補助金の影響を確認（enstem は認定済み）。
+4. タクシーの仮眠直後問題（京王自動車 2609-07 等）をトラックの固定区間休憩計画から切り分け、運転者インタビューの質問項目と過去の休憩可否・阻害要因の事例整理テンプレートを作成。
+
+### 実施内容
+
+#### 1. 一次情報調査（`docs/regulatory-notes.md` 新規）
+
+- 改善基準告示（令和4年厚生労働省告示第367号、貨物自動車運送事業、2024-04-01 適用）、告示全文・PDF、基発1223第3号、Q&A、MLIT の貨物/タクシー案内、過労運転防止選定要領・選定一覧、enstem K4048、補助金、京王テーマ 2609-07 を確認し URL・要点・未確認事項を整理。
+- 430 ルール（連続運転 4 時間以内、原則休憩 30 分以上、10 分以上の区切り可、4 時間 30 分例外は SA/PA 満車等のやむを得ない事情時のみ等）と RestPilot の対象範囲・ギャップを明記。
+- 選定機器の認定状況と現行機能のギャップ分析、事業判断が必要な論点を整理（P-21）。
+- タクシー仮眠問題の切り分け、インタビュー質問項目、事例ログのテンプレートを作成（P-22）。
+- 労務専門家レビュー依頼項目を整理（P-17 は一次情報の一部確認済み・専門家レビュー待ち）。
+
+#### 2. バックエンド（運行日＋絶対日時・compliance）
+
+- `backend/app/timeutils.py`: strict `HH:MM` / `YYYY-MM-DD` / 絶対ローカル日時（`YYYY-MM-DDTHH:MM`）の parse・正規化・加算を追加。
+- `backend/app/compliance.py` 新規: 改善基準告示 第4条第1項第7号・第8号（連続運転時間）の参考判定。定数 240/270/30 分、`compliant` / `exception_required` / `violation`、`ComplianceOut`。
+- `backend/app/planner.py`: `service_date` と絶対日時フィールド（`departure_at` / `rest_start_at` / `rest_end_at` / `estimated_arrival_at` / `arrival_deadline_at`）を追加。納品期限は出発日以降で出発時刻以降の最初の出現に解決（翌日はラベルに「（翌日）」）。休憩後・休憩前の長い方の連続運転時間を compliance で警告し、`message` に付記。選択ルール（閾値内で最も遅い駐車可能地点）は不変。`reasons` 2〜4 件は維持。
+- `backend/app/schemas.py` / `models.py` / `services.py` / `serializers.py` / `seed.py`: `service_date`・絶対日時・`compliance`・実績の日付列を追加。実績は `service_date` 任意（省略時は計画から推定）、開始＝終了・12 時間超・計画の出発前/到着予定後を 422、重複を絶対日時の半開区間で 409。履歴・配車概要の並びを `service_date DESC, departure_at DESC, id DESC` / 実績 `actual_start_at DESC, id DESC` に変更。
+- 施設名: A=`港北PA（下り・デモ）` 20 分、B=`海老名SA（下り・デモ）` 50 分、C=`足柄SA（下り・デモ）` 85 分。
+- テスト更新・追加: `test_planner.py`（14 件）、`test_compliance.py` 新規（11 件）、`test_api.py`（77 件）、`conftest.py`。合計 **126 passed**（test_traffic 24 件含む、既知の警告 1 件）。
+- `backend/restpilot.db` は古いスキーマのため削除して再シード（マイグレーションなし、P-04 のまま）。
+
+#### 3. モバイル（絶対日時・compliance・オフライン整合）
+
+- `mobile/src/lib/types.ts` / `planner.ts` / `offline.ts`: バックエンドと同じ絶対日時・日付跨ぎ納品期限・`evaluateContinuousDriving`（240/270/30 分）・実績日付推定/12 時間上限/絶対日時重複・履歴/車両の並び順を実装。P-01〜P-03 の差異を解消。
+- `driverDemo.ts` / `simulation.ts` / `useDriverSession.ts` / 画面（`DriverApp.tsx`、`components/driver/{HistorySection,RecommendationSection,RestRecordSection}.tsx`、`app/fleet.tsx`、`app/simulation.tsx`）: 絶対日時表示（日付跨ぎは `M/D` 付き）、compliance 警告、デモ説明文の整合（B/60 = 250 分 exception_required、C/90 = 215 分 compliant、A = 280 分 violation）。
+- テスト: planner 13、simulation 12、offline 5、driverDemo 5、driverJourney 2 = **37 passed**。`npm run typecheck` 合格、`npx eslint src` 終了コード 0（`expo lint` ラッパーはハングするため直接実行）。
+
+#### 4. ドキュメント
+
+- `docs/SPEC.md` を **2.5（2026-12-19）** に更新（2026-12-19 追補、§3.1、§4.2、§4.3、§4.4、§5 全面改訂、§7.5、§8〜§16）。
+- `PROBLEMS.md`: P-01/P-02/P-03/P-08 を `RESOLVED`、P-17 を一次情報一部確認済み・専門家レビュー待ちに更新、P-21/P-22 追加、P-11 のテスト件数更新。
+- `docs/README.md` / `README.md` / `READMEAI.txt` / `docs/how-to-use.md` を 2026-12-19 時点（126/37 テスト、P-01〜P-22、規制ノート、夜間・compliance、施設名）に更新。
+
+### 検証コマンドと結果（2026-12-19 実施）
+
+```powershell
+# backend（backend/ で）
+..\.venv\Scripts\python.exe -m pytest -q
+# -> 126 passed, 1 warning（test_api 77 / test_compliance 11 / test_planner 14 / test_traffic 24）
+
+# mobile（mobile/ で）
+npx eslint src            # -> 終了コード 0、出力なし
+npm.cmd run typecheck     # -> 合格
+npm.cmd test              # -> 37 passed（planner 13 + simulation 12 + offline 5 + driverDemo 5 + driverJourney 2）
+npm.cmd run export:web    # -> 成功
+```
+
+### 決定事項
+
+- 既存の地点選択ルール（閾値内で最も遅い駐車可能地点）は維持し、compliance は違反・例外必要を警告するだけにする（選択を法規準拠で作り直さない）。
+- `compliance` の警告は `compliance` と `message`（画面は警告カード）で伝え、`reasons` の 2〜4 件には混ぜない。
+- 日時は `service_date`（`YYYY-MM-DD`）＋絶対ローカル日時（`YYYY-MM-DDTHH:MM`）を正とし、`HH:MM` 列は表示・後方互換のために残す。
+- DB マイグレーションは行わず、スキーマ変更時は DB を作り直して再シードする（P-04）。
+- 選定機器の名称は「過労運転防止**選定**機器」を正式名として使用。
+- 労務専門家レビュー（P-17）とタクシー運転者インタビュー（P-22）はエージェントでは完了できないため、依頼項目・質問・テンプレートを `docs/regulatory-notes.md` に記録して未解決のまま残す（要確認）。
+- 選定機器・補助金の採用可否はパートナー／事業判断待ちとし、ギャップ分析のみ記録（P-21 要確認）。
+- 他リポジトリの `africa/` `brkk/` には触れていない。
+
+### 未コミット変更・次の一手
+
+- 作業ツリーの変更（2026-12-19 分）はユーザー承認後にコミット・Push し、静的デモを再デプロイする。
+- 次の一手: 労務専門家レビュー、タクシー運転者インタビュー、選定機器・補助金の事業判断。必要なら夜間・compliance の画面確認（Playwright）と PDF/Excel の更新。コミット・Push は承認後に `ryumakojima` アカウントで行う。
+
+---
+
 ## 2026-12-18 再開：岐阜羽島ICルートマップと既存ドメインのパス公開
 
-### 現在の状態（この節が最新）
+### 現在の状態（2026-12-18 再開時点）
 
 - ユーザー依頼：運行取得後にドライバー側へ東京〜岐阜羽島ICのマップを表示し、実在SA/PA名でデモ化。DNS設定なしで既存ドメイン配下へ公開。
 - `DriverRestMap` を運行・記録画面へ組み込み。港北PA・海老名SA・足柄SA、選択候補の強調、休憩時刻、前回提案の区別。道路形状・時刻・空きは合成値。
@@ -17,42 +91,40 @@
 - backend pytest：102 passed / 既知の警告1。mobile npm test：29 passed（driverJourney 2 件を追加）。typecheck成功。ESLint直接実行成功（src/app.config.js/scripts/hosting対象）。`expo lint`ラッパーは終了しないため直接ESLintで確認。
 - ローカルHTTPSと公開URLの両方で59チェック合格、APIリクエスト0、console/page error 0。390px幅で横溢れなし。地図スクリーンショット目視済み。
 - ブラウザ確認スクリプト：`C:/Users/kojim/AppData/Local/Temp/opencode/verify-gifu-demo.cjs`。スクリーンショット：同フォルダ `restpilot-shots/gifu-*.png`。
-- 作業ツリーの変更はコミット `e6368a5` にまとめ、`origin/main` へ Push 済み（2026-12-19）。下の過去ログにあるPush済みの記述はこの変更より前の記述。
+- 作業ツリーの変更はコミット `a8950b5`（ルートマップ・サブパス配信）と `5f03e94`（ドキュメント）にまとめ、`origin/main` へ Push 済み（2026-12-19）。下の過去ログにあるPush済みの記述はこの変更より前の記述。
 - PDF/Excelは以前の参考資料のまま。最新仕様はdocs/SPEC.md、README.md、docs/how-to-use.md。既存DBは変更していない（APIテストは専用DB）。
 
 ---
 
-## 現在の状態（2026-12-18 時点）
+## 現在の状態（2026-12-19 時点）
 
 - **リポジトリ**: `restpilot-v2`（private: `ryumakojima/restpilot-v2`）
-- **ブランチ / HEAD**: `main`、`de107ee`（Add 2-entry home, device-mock driver flow, static demo deployment。PR #1〜#5 を rebase 統合済み）＋最終ドキュメント更新コミット。`origin/main` に Push 済み。
+- **ブランチ / HEAD**: `main`、HEAD `5f03e94`（`origin/main` より 3 コミット先行）。2026-12-19 の変更は承認後にコミット・Push・デプロイする。
 - **動作確認**:
-  - バックエンド: `pytest -q` → **102 passed, 1 warning**（test_api 66 / test_planner 12 / test_traffic 24。今回の変更ではバックエンド未変更）
-  - モバイル: `npm run lint` 通過（0 errors / 0 warnings）、`npm run typecheck` 合格、`npm test` → **27 passed**（planner 7 + simulation 12 + offline 3 + driverDemo 5）
-  - Web 静的ビルド: `npm run export:web` 成功（`mobile/dist/` に `_redirects` コピーを確認）
-  - 実ブラウザ確認（Playwright、リポジトリ外の一時スクリプト）:
-    - `verify-driver-demo.cjs`（自己署名 HTTPS で静的配信）: **58 PASS / 0 FAIL**。ホーム入口 2 件のみ、端末枠の乗務開始→ヘルス接続（`b.ring G2（モック）`）→配車自動取得（RP-204、デモ営業所、08:00、12:00、車両、法定休憩 60 分デモ値・要確認）→自動最適化（`最適化しました`・B地点 08:50〜09:50・到着 11:20）、手動編集の dirty/計算中…/replan（前回提案保持）/自動リセット、計画確定→記録タブ→車両センサー検知（PブレーキON・空きあり）ワンタップ記録（`vehicle_sensor`）、折りたたみ手入力、履歴更新、同一 SPA セッションの `/fleet` 反映と健康データ非表示、`/simulation` のルート最適化継続、モバイル幅 390px の横溢れなし、API リクエスト 0、コンソールエラー 0 を確認。スクリーンショットは `C:\Users\kojim\AppData\Local\Temp\opencode\restpilot-shots\driver-demo-*.png`。
-    - `verify-optimizer.cjs`: ルート最適化の全 UI フローを確認（前回セッション）。
-    - `verify-static-https.cjs`: HTTPS 静的配信で API リクエスト 0・直リンク 200・コンソールエラー 0 を確認（前回セッション）。
+  - バックエンド: `pytest -q` → **126 passed, 1 warning**（test_api 77 / test_compliance 11 / test_planner 14 / test_traffic 24）
+  - モバイル: `npx eslint src` → 終了コード 0、`npm run typecheck` 合格、`npm test` → **37 passed**（planner 13 + simulation 12 + offline 5 + driverDemo 5 + driverJourney 2）
+  - Web 静的ビルド: `npm run export:web` 成功
+  - 実ブラウザ確認（Playwright）: 夜間・compliance の画面確認は 2026-12-19 には未再実施（ロジックは自動テストで確認）。前回の `verify-driver-demo.cjs` は 2026-12-18 時点の 58 PASS / 0 FAIL。
   - 環境: Python 3.11.9（`.venv` はリポジトリルート）、Node.js v24.19.0 / npm 11.17.0
-- **DB**: `backend/restpilot.db` はクリーンなシード状態（企業=1 ドライバー=2 車両=2 計画=1 休憩記録=1、サンプル計画は `demo-02` のみ）。Git 無視対象。
-- **サーバー**: バックエンド・Web 静的サーバー（HTTP/HTTPS）とも停止済み。
-- **ドキュメント**: `READMEAI.txt`、`docs/SPEC.md`（2.4）、`docs/how-to-use.md`、`docs/deploy-cloudflare-pages.md`、`docs/README.md`、`PROBLEMS.md`（P-01〜P-20）、`README.md`、`LAST_SESSION_LOG.md` を更新済み。`docs/restpilot-v2-spec-proposal-poc.pdf` は v2.3・12 ページで再生成済み（pypdf でページ数・テキスト確認、生成スクリプトはリポジトリ外の一時ファイル）。Excel は変更なし。
-- **Cloudflare Pages 静的デモ**: `https://restpilot-v2.pages.dev` に最新ビルド（PR #1〜#5 統合・入口 2 つ・ドライバー端末モック刷新）をデプロイ済み（2026-12-18、`npx.cmd wrangler pages deploy dist --project-name restpilot-v2 --branch main`、`--force` なし。プレビュー URL `https://dd1856e7.restpilot-v2.pages.dev`）。本番 URL で `verify-driver-demo.cjs` を実行し **58 PASS / 0 FAIL**（API リクエスト 0・コンソールエラー 0）を確認。独自ドメイン `restpilot.ryumakojima.com` は Pages に登録済みだが DNS の CNAME 追加が必要で `pending`（Dashboard で `CNAME restpilot → restpilot-v2.pages.dev` / Proxied を追加後 `active`）。ユーザーは DNS 作業を避けたい意向のため、当面は `https://restpilot-v2.pages.dev` を案内する。
-- **既知の問題**: `PROBLEMS.md` に P-01〜P-20。P-20 追加（ドライバー端末デモの配車情報・ヘルスデバイス・法定休憩 60 分はクライアント内モック／固定値）。P-11 更新（driverDemo 5 件・`verify-driver-demo.cjs`）、P-07 / P-16 の場所を `DriverApp.tsx` に更新。
+- **DB**: `backend/restpilot.db` は 2026-12-19 のスキーマで作り直して再シード済み（企業=1 ドライバー=2 車両=2 計画=1 休憩記録=1、サンプル計画は `demo-02` のみ、`demo-02` は compliance=violation）。Git 無視対象。
+- **サーバー**: バックエンド・Web 静的サーバーとも停止済み。
+- **ドキュメント**: `docs/SPEC.md`（2.5）、`docs/regulatory-notes.md`（新規）、`docs/how-to-use.md`、`docs/README.md`、`README.md`、`READMEAI.txt`、`PROBLEMS.md`（P-01〜P-22）を 2026-12-19 時点に更新済み。`docs/restpilot-v2-spec-proposal-poc.pdf` は v2.3・12 ページの前版のまま（2026-12-19 の夜間・compliance は未反映）。Excel は変更なし。
+- **Cloudflare Pages 静的デモ**: `https://ryumakojima.com/restpilot/` に 2026-12-18 時点のビルドを公開済み（Worker `restpilot-subpath`、DNS 変更なし）。2026-12-19 の変更は未デプロイ。`https://restpilot-v2.pages.dev` は Cloudflare Pages の旧デプロイ。
+- **既知の問題**: `PROBLEMS.md` に P-01〜P-22。P-01/P-02/P-03/P-08 は `RESOLVED`、P-17 は一次情報の一部確認済み・専門家レビュー待ち、P-21（選定機器・補助金）と P-22（タクシー仮眠直後）を追加（要確認）。P-11 のテスト件数を更新（バックエンド 126・モバイル 37）。
 
 ## 未解決事項・次の優先順位
 
-1. **今回の変更のコミット・Push**: 完了（`de107ee`＋最終ドキュメント更新コミットを `origin/main` へ Push）。Cloudflare Pages `restpilot-v2` へは 2026-12-18 に最新ビルドをデプロイ済み。
-2. **独自ドメイン / 共有 URL（保留）**: `restpilot.ryumakojima.com` は DNS の CNAME 追加待ち（`pending`）。ユーザーは DNS 作業を避けたい意向で、`ryumakojima.com/restpilot` のようなパス配信を希望しているが、Cloudflare Pages の Custom domains はホスト名単位でパス配下配信には Worker 等の追加構成が必要。当分は `https://restpilot-v2.pages.dev/` をそのまま共有する。仲間内限定にする場合は Cloudflare Access を検討。認証・DB なしの静的デモなのでバックエンドは公開しない。
-3. **ドライバー端末デモのモック依存（P-20）**: 実配車システム API・Health Connect・法定休憩時間の確認（要確認）と接続設計。旧画面にあった体調による計画ブロックは端末デモにはないため、安全確保の注意文と運用ルールを確認する。
-4. **planner 差異の統一（P-01〜P-03）**: 日付跨ぎの `delivery_conflict`、`H:MM` 許容、`replan` 時の `delivery_conflict`／理由文をバックエンドかオフラインのどちらかに統一し、境界ケースのテストを追加する。
-5. **本番相当の基盤設計**: 認証・テナント分離・監査ログ（P-05）、DB マイグレーション（P-04）、運行日・日付跨ぎ（P-08）を設計・実装する。それまでバックエンドはローカル専用（`127.0.0.1`）を維持し、インターネットに公開しない。
-6. **実テレマティクス／デジタコ連携（P-06, P-07, P-15）**: 1〜2 社・2〜3 台の実証パートナーを想定し、車両データの取得経路を確認する。休憩検知の判定ロジックと `recorded_via` のサーバー検証を設計する。運行シミュレーションを実データ化する場合は P-18 の確認事項を先に整理する。
-7. **Health Connect 実機確認**: Android の開発ビルドで b.ring G2 の睡眠データを端末内取得。健康データは端末外に出さない。
-8. **TomTom 実キーでの動作確認（P-10, P-17）**: 無料枠・料金・利用規約を一次情報で確認。
-9. **一次情報の確認（P-17）**: 料金・法規・外部データの前提を公式情報・契約窓口で確認し、`docs/restpilot-v2-research.xlsx` を更新する。
-10. **テスト拡充（P-11）**: オフライン実装・`OFFLINE_ONLY`・画面・E2E の自動テストをリポジトリ内に追加する。現在の自動テストは計算ロジック・オフラインストア 27 件（planner 7 + simulation 12 + offline 3 + driverDemo 5）のみ。
+1. **今回の変更のコミット・Push**: 2026-12-19 分は未コミット・未 Push。ユーザー承認後に `ryumakojima` アカウントでコミット・Push する。静的デモへの反映も承認後。
+2. **労務専門家レビュー（P-17）**: 改善基準告示の適用解釈・RestPilot の compliance の位置づけ・430 例外の扱いについて 1 回レビューを受ける。論点は `docs/regulatory-notes.md`。
+3. **タクシー仮眠直後問題（P-22）**: 京王自動車 2609-07 等の事例整理と運転者インタビュー（仮眠前後の確認・休憩可否の阻害要因）。質問項目とログテンプレートは `docs/regulatory-notes.md`。トラックの固定区間休憩計画とは切り分ける。
+4. **過労運転防止選定機器・補助金（P-21）**: 国交省の選定要件と現行機能のギャップ（enstem は認定済み）、補助金要件を整理し、パートナー／事業判断を行う。
+5. **ドライバー端末デモのモック依存（P-20）**: 実配車システム API・Health Connect・法定休憩時間の確認（要確認）と接続設計。
+6. **本番相当の基盤設計**: 認証・テナント分離・監査ログ（P-05）、DB マイグレーション（P-04）を設計・実装する。それまでバックエンドはローカル専用（`127.0.0.1`）を維持し、インターネットに公開しない。
+7. **実テレマティクス／デジタコ連携（P-06, P-07, P-15）**: 1〜2 社・2〜3 台の実証パートナーを想定し、車両データの取得経路を確認する。休憩検知の判定ロジックと `recorded_via` のサーバー検証を設計する。運行シミュレーションを実データ化する場合は P-18 の確認事項を先に整理する。
+8. **Health Connect 実機確認**: Android の開発ビルドで b.ring G2 の睡眠データを端末内取得。健康データは端末外に出さない。
+9. **TomTom 実キーでの動作確認（P-10, P-17）**: 無料枠・料金・利用規約を一次情報で確認。
+10. **PDF / Excel 更新**: `docs/restpilot-v2-spec-proposal-poc.pdf` と `docs/restpilot-v2-research.xlsx` に 2026-12-19 の夜間・compliance・テスト件数を反映する。
+11. **テスト拡充（P-11）**: オフライン実装・`OFFLINE_ONLY`・画面・E2E の自動テストをリポジトリ内に追加する。現在の自動テストは計算ロジック・オフラインストア 37 件（planner 13 + simulation 12 + offline 5 + driverDemo 5 + driverJourney 2）＋バックエンド 126 件。
 
 ---
 

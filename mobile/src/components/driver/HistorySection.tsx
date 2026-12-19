@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Badge, Btn, Card, Hint, SectionTitle } from '@/components/ui';
 import { feedbackLabel, formatTimestamp } from '@/lib/format';
+import { formatAbsoluteShort, formatClockRange, formatRestWindow } from '@/lib/planner';
 import { colors, fontSize, tabularNums } from '@/lib/theme';
 import type { HistoryResponse, SavedPlan } from '@/lib/types';
 
@@ -56,13 +57,25 @@ export function HistorySection({
                   />
                 </View>
                 <Text style={styles.historySub}>
-                  出発 {plan.departure_time} ・ 休憩 {plan.rest_start_time}〜{plan.rest_end_time} ・
-                  到着予定 {plan.estimated_arrival_time}
+                  出発 {formatAbsoluteShort(plan.service_date, plan.departure_at)} ・ 休憩{' '}
+                  {formatRestWindow(
+                    plan.service_date,
+                    plan.rest_start_at,
+                    plan.rest_end_at,
+                    plan.rest_start_time,
+                    plan.rest_end_time,
+                  )}{' '}
+                  ・ 到着予定 {formatAbsoluteShort(plan.service_date, plan.estimated_arrival_at)}
                 </Text>
                 {plan.rest_record ? (
                   <Text style={styles.historySub}>
-                    実績 {plan.rest_record.actual_start_time}〜{plan.rest_record.actual_end_time}（
-                    {plan.rest_record.rest_minutes}分） ・ 駐車場{' '}
+                    実績{' '}
+                    {formatClockRange(
+                      plan.rest_record.service_date,
+                      plan.rest_record.actual_start_at,
+                      plan.rest_record.actual_end_at,
+                    )}
+                    （{plan.rest_record.rest_minutes}分） ・ 駐車場{' '}
                     {feedbackLabel(plan.rest_record.parking_feedback)} ・
                     {plan.rest_record.recorded_via === 'vehicle_sensor' ? '車両センサー' : '手入力'}
                   </Text>

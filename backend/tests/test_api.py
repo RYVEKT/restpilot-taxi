@@ -23,16 +23,23 @@ from conftest import (
 
 PLANNER_KEYS = {
     "outcome",
+    "service_date",
     "selected_stop",
     "stop_name",
     "stop_minutes_from_start",
     "rest_minutes",
     "departure_time",
+    "departure_at",
     "rest_start_time",
     "rest_end_time",
+    "rest_start_at",
+    "rest_end_at",
     "estimated_arrival_time",
+    "estimated_arrival_at",
+    "arrival_deadline_at",
     "delay_minutes",
     "delivery_conflict",
+    "compliance",
     "reasons",
     "alternatives",
     "message",
@@ -40,16 +47,23 @@ PLANNER_KEYS = {
 SAVED_PLAN_KEYS = {
     "id",
     "driver_id",
+    "service_date",
     "departure_time",
+    "departure_at",
     "selected_stop",
     "stop_name",
     "stop_minutes_from_start",
     "rest_minutes",
     "rest_start_time",
     "rest_end_time",
+    "rest_start_at",
+    "rest_end_at",
     "estimated_arrival_time",
+    "estimated_arrival_at",
+    "arrival_deadline_at",
     "delay_minutes",
     "delivery_conflict",
+    "compliance",
     "reasons",
     "created_at",
     "vehicle",
@@ -58,8 +72,11 @@ SAVED_PLAN_KEYS = {
 REST_RECORD_KEYS = {
     "id",
     "plan_id",
+    "service_date",
     "actual_start_time",
     "actual_end_time",
+    "actual_start_at",
+    "actual_end_at",
     "rest_minutes",
     "parking_feedback",
     "recorded_via",
@@ -225,8 +242,17 @@ def test_recommend_returns_expected_shape(client: TestClient) -> None:
     assert data["estimated_arrival_time"] == "13:00"
     assert [a["stop_id"] for a in data["alternatives"]] == ["A", "B", "C"]
 
+    assert data["service_date"] == "2026-12-19"
+    assert data["departure_at"] == "2026-12-19T07:00"
+    assert data["rest_start_at"] == "2026-12-19T07:50"
+    assert data["rest_end_at"] == "2026-12-19T08:50"
+    assert data["estimated_arrival_at"] == "2026-12-19T13:00"
+    assert data["compliance"]["status"] == "exception_required"
+    assert data["compliance"]["continuous_driving_minutes"] == 250
+
     # The same body with optional fields omitted (defaults 0 / null) works too.
     minimal = {
+        "service_date": "2026-12-19",
         "departure_time": "07:00",
         "rest_target_minutes": 60,
         "parking": dict(ALL_AVAILABLE),
@@ -263,7 +289,14 @@ def test_save_plan_then_history_shows_it_newest_first(client: TestClient) -> Non
     assert set(plan.keys()) == SAVED_PLAN_KEYS
     assert isinstance(plan["id"], int)
     assert plan["driver_id"] == "demo-01"
+    assert plan["service_date"] == "2026-12-19"
     assert plan["departure_time"] == "07:00"
+    assert plan["departure_at"] == "2026-12-19T07:00"
+    assert plan["rest_start_at"] == "2026-12-19T07:50"
+    assert plan["rest_end_at"] == "2026-12-19T08:50"
+    assert plan["estimated_arrival_at"] == "2026-12-19T13:00"
+    assert plan["arrival_deadline_at"] is None
+    assert plan["compliance"]["status"] == "exception_required"
     assert plan["selected_stop"] == "B"
     assert plan["stop_name"] == "海老名SA（下り・デモ）"
     assert plan["stop_minutes_from_start"] == 50
@@ -328,6 +361,52 @@ def test_save_plan_persists_delivery_conflict_and_delay(client: TestClient) -> N
     assert any("納品期限" in r for r in plan["reasons"])
 
 
+def test_night_plan_uses_absolute_dates_and_next_day_deadline(client: TestClient) -> None:
+    plan = _create_plan(
+        client,
+        service_date="2026-12-19",
+        departure_time="23:30",
+        arrival_deadline="02:00",
+    )
+    assert plan["service_date"] == "2026-12-19"
+    assert plan["departure_at"] == "2026-12-19T23:30"
+    assert plan["selected_stop"] == "B"
+    assert plan["rest_start_time"] == "00:20"
+    assert plan["rest_end_time"] == "01:20"
+    assert plan["rest_start_at"] == "2026-12-20T00:20"
+    assert plan["rest_end_at"] == "2026-12-20T01:20"
+    assert plan["estimated_arrival_time"] == "05:30"
+    assert plan["estimated_arrival_at"] == "2026-12-20T05:30"
+    assert plan["arrival_deadline_at"] == "2026-12-20T02:00"
+    assert plan["delivery_conflict"] is True
+    assert plan["compliance"]["status"] == "exception_required"
+
+    # The rest start on the next calendar day is inferred when service_date is omitted.
+    res = client.post(
+        "/api/rests",
+        json=make_rest_payload(
+            plan["id"], actual_start_time="00:20", actual_end_time="01:20"
+        ),
+        headers=DRIVER1_HEADERS,
+    )
+    assert res.status_code == 200, res.text
+    record = res.json()["rest_record"]
+    assert record["service_date"] == "2026-12-20"
+    assert record["actual_start_at"] == "2026-12-20T00:20"
+    assert record["actual_end_at"] == "2026-12-20T01:20"
+    assert record["rest_minutes"] == 60
+
+    # Arrival exactly at a next-day deadline is on time.
+    on_time = _create_plan(
+        client,
+        service_date="2026-12-19",
+        departure_time="23:30",
+        arrival_deadline="05:30",
+    )
+    assert on_time["arrival_deadline_at"] == "2026-12-20T05:30"
+    assert on_time["delivery_conflict"] is False
+
+
 # ---------------------------------------------------------------------------
 # Rest records
 # ---------------------------------------------------------------------------
@@ -354,8 +433,11 @@ def test_record_rest_happy_path(client: TestClient) -> None:
     assert set(record.keys()) == REST_RECORD_KEYS
     assert isinstance(record["id"], int)
     assert record["plan_id"] == plan["id"]
+    assert record["service_date"] == "2026-12-19"
     assert record["actual_start_time"] == "07:55"
     assert record["actual_end_time"] == "08:55"
+    assert record["actual_start_at"] == "2026-12-19T07:55"
+    assert record["actual_end_at"] == "2026-12-19T08:55"
     assert record["rest_minutes"] == 60
     assert record["parking_feedback"] == "available"
     assert record["created_at"].endswith("Z")
@@ -386,6 +468,59 @@ def test_rest_minutes_computed_from_actual_times(client: TestClient) -> None:
     assert res.json()["rest_record"]["rest_minutes"] == 45
 
 
+def test_rest_across_midnight_and_explicit_service_date(client: TestClient) -> None:
+    plan = _create_plan(client, service_date="2026-12-19", departure_time="23:00")
+    assert plan["selected_stop"] == "B"
+    assert plan["rest_start_at"] == "2026-12-19T23:50"
+    assert plan["rest_end_at"] == "2026-12-20T00:50"
+
+    res = client.post(
+        "/api/rests",
+        json=make_rest_payload(
+            plan["id"], actual_start_time="23:50", actual_end_time="00:50"
+        ),
+        headers=DRIVER1_HEADERS,
+    )
+    assert res.status_code == 200, res.text
+    record = res.json()["rest_record"]
+    assert record["service_date"] == "2026-12-19"
+    assert record["actual_start_at"] == "2026-12-19T23:50"
+    assert record["actual_end_at"] == "2026-12-20T00:50"
+    assert record["rest_minutes"] == 60
+
+    # An explicit date on the rest request is honoured for a post-midnight start.
+    plan2 = _create_plan(client, service_date="2026-12-21", departure_time="23:30")
+    explicit = client.post(
+        "/api/rests",
+        json=make_rest_payload(
+            plan2["id"],
+            service_date="2026-12-22",
+            actual_start_time="00:20",
+            actual_end_time="01:20",
+        ),
+        headers=DRIVER1_HEADERS,
+    )
+    assert explicit.status_code == 200, explicit.text
+    assert explicit.json()["rest_record"]["service_date"] == "2026-12-22"
+    assert explicit.json()["rest_record"]["actual_start_at"] == "2026-12-22T00:20"
+    assert explicit.json()["rest_record"]["actual_end_at"] == "2026-12-22T01:20"
+
+    # The same clock time on the service date itself is before departure.
+    plan3 = _create_plan(client, service_date="2026-12-23", departure_time="23:30")
+    too_early = client.post(
+        "/api/rests",
+        json=make_rest_payload(
+            plan3["id"],
+            service_date="2026-12-23",
+            actual_start_time="00:20",
+            actual_end_time="01:20",
+        ),
+        headers=DRIVER1_HEADERS,
+    )
+    assert too_early.status_code == 422
+    assert "出発時刻以降" in too_early.json()["detail"]
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
@@ -395,6 +530,11 @@ def test_rest_minutes_computed_from_actual_times(client: TestClient) -> None:
         {"parking_feedback": "great"},
         {"actual_start_time": "7:55"},
         {"actual_end_time": "25:00"},
+        {"actual_start_time": "13:30", "actual_end_time": "14:30"},
+        {"actual_start_time": "08:00", "actual_end_time": "21:00"},
+        {"service_date": "2026-12-18"},
+        {"service_date": "2026/12/19"},
+        {"service_date": "2026-02-30"},
         {"plan_id": 0},
         {"plan_id": "abc"},
         {"sleep_hours": 7.5},
@@ -504,6 +644,67 @@ def test_overlapping_rest_returns_409_and_touching_interval_is_allowed(client: T
     assert touching.json()["rest_record"]["rest_minutes"] == 60
 
 
+def test_overlap_check_uses_absolute_dates(client: TestClient) -> None:
+    plan_day1 = _create_plan(client, service_date="2026-12-18")
+    plan_day2 = _create_plan(client, service_date="2026-12-19")
+    first = client.post(
+        "/api/rests",
+        json=make_rest_payload(
+            plan_day1["id"], actual_start_time="07:55", actual_end_time="08:55"
+        ),
+        headers=DRIVER1_HEADERS,
+    )
+    assert first.status_code == 200
+
+    # Same HH:MM on a different service date does not overlap.
+    second = client.post(
+        "/api/rests",
+        json=make_rest_payload(
+            plan_day2["id"], actual_start_time="07:55", actual_end_time="08:55"
+        ),
+        headers=DRIVER1_HEADERS,
+    )
+    assert second.status_code == 200, second.text
+    assert second.json()["rest_record"]["actual_start_at"] == "2026-12-19T07:55"
+
+    # Cross-midnight rest on the night of 2026-12-20.
+    plan_night = _create_plan(client, service_date="2026-12-20", departure_time="23:00")
+    night_rest = client.post(
+        "/api/rests",
+        json=make_rest_payload(
+            plan_night["id"], actual_start_time="23:50", actual_end_time="00:50"
+        ),
+        headers=DRIVER1_HEADERS,
+    )
+    assert night_rest.status_code == 200, night_rest.text
+    record = night_rest.json()["rest_record"]
+    assert record["actual_start_at"] == "2026-12-20T23:50"
+    assert record["actual_end_at"] == "2026-12-21T00:50"
+
+    # Next calendar day 00:10-01:00 overlaps the absolute interval.
+    plan_next = _create_plan(client, service_date="2026-12-21", departure_time="00:00")
+    overlap = client.post(
+        "/api/rests",
+        json=make_rest_payload(
+            plan_next["id"], actual_start_time="00:10", actual_end_time="01:00"
+        ),
+        headers=DRIVER1_HEADERS,
+    )
+    assert overlap.status_code == 409
+    assert "12/20 23:50〜12/21 00:50" in overlap.json()["detail"]
+
+    # Starting exactly at the previous rest's end is not an overlap.
+    plan_touch = _create_plan(client, service_date="2026-12-21", departure_time="00:00")
+    touching = client.post(
+        "/api/rests",
+        json=make_rest_payload(
+            plan_touch["id"], actual_start_time="00:50", actual_end_time="01:50"
+        ),
+        headers=DRIVER1_HEADERS,
+    )
+    assert touching.status_code == 200, touching.text
+
+
 def test_overlap_check_is_scoped_to_same_driver(client: TestClient) -> None:
     plan1 = _create_plan(client, headers=DRIVER1_HEADERS)
     plan2 = _create_plan(client, headers=DRIVER2_HEADERS)
@@ -556,6 +757,9 @@ def test_unknown_health_fields_rejected_on_plan_requests(client: TestClient, end
         {"departure_time": "7:00"},
         {"departure_time": "07:60"},
         {"departure_time": "0700"},
+        {"service_date": "2026-13-01"},
+        {"service_date": "2026/12/19"},
+        {"service_date": "2026-02-30"},
         {"arrival_deadline": "25:00"},
         {"arrival_deadline": ""},
         {"parking": {"A": "available", "B": "available"}},
@@ -616,15 +820,25 @@ def test_fleet_overview_totals_and_no_health_fields(client: TestClient) -> None:
     assert d1["plan_count"] == 2 and d1["rest_count"] == 1
     assert set(d1["latest_plan"].keys()) == {
         "id",
+        "service_date",
         "selected_stop",
         "stop_name",
         "departure_time",
+        "departure_at",
         "rest_start_time",
         "rest_end_time",
+        "rest_start_at",
+        "rest_end_at",
         "estimated_arrival_time",
+        "estimated_arrival_at",
         "created_at",
         "has_rest",
     }
+    assert d1["latest_plan"]["service_date"] == "2026-12-19"
+    assert d1["latest_plan"]["departure_at"] == "2026-12-19T08:00"
+    assert d1["latest_plan"]["rest_start_at"] == "2026-12-19T08:50"
+    assert d1["latest_plan"]["rest_end_at"] == "2026-12-19T09:50"
+    assert d1["latest_plan"]["estimated_arrival_at"] == "2026-12-19T14:00"
     assert d1["latest_plan"]["id"] == p2["id"]
     assert d1["latest_plan"]["selected_stop"] == "B"
     assert d1["latest_plan"]["departure_time"] == "08:00"
@@ -633,13 +847,18 @@ def test_fleet_overview_totals_and_no_health_fields(client: TestClient) -> None:
     assert d1["latest_plan"]["estimated_arrival_time"] == "14:00"
     assert d1["latest_plan"]["has_rest"] is True
     assert set(d1["latest_rest"].keys()) == {
+        "service_date",
         "actual_start_time",
         "actual_end_time",
+        "actual_start_at",
+        "actual_end_at",
         "rest_minutes",
         "parking_feedback",
         "recorded_via",
         "created_at",
     }
+    assert d1["latest_rest"]["actual_start_at"] == "2026-12-19T08:55"
+    assert d1["latest_rest"]["actual_end_at"] == "2026-12-19T09:40"
     assert d1["latest_rest"]["actual_start_time"] == "08:55"
     assert d1["latest_rest"]["actual_end_time"] == "09:40"
     assert d1["latest_rest"]["rest_minutes"] == 45
@@ -714,8 +933,13 @@ def test_seeded_demo02_sample_in_history_and_fleet(seeded_client: TestClient) ->
     assert len(plan["reasons"]) >= 2
     record = plan["rest_record"]
     assert set(record.keys()) == REST_RECORD_KEYS
+    assert plan["service_date"]
+    assert plan["departure_at"] == f"{plan['service_date']}T07:00"
+    assert record["service_date"] == plan["service_date"]
     assert record["actual_start_time"] == "07:25"
     assert record["actual_end_time"] == "08:25"
+    assert record["actual_start_at"] == f"{plan['service_date']}T07:25"
+    assert record["actual_end_at"] == f"{plan['service_date']}T08:25"
     assert record["rest_minutes"] == 60
     assert record["parking_feedback"] == "available"
     assert record["recorded_via"] == "vehicle_sensor"

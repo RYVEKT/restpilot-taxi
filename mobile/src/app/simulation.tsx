@@ -31,7 +31,12 @@ import {
   TopNavBar,
 } from '@/components/ui';
 import { checkHealth, useApiMode } from '@/lib/client';
-import { FREE_FLOW_MINUTES, formatClock } from '@/lib/planner';
+import {
+  FREE_FLOW_MINUTES,
+  formatAbsoluteShort,
+  formatClock,
+  formatRestWindow,
+} from '@/lib/planner';
 import {
   DEFAULT_SIM_CONDITIONS,
   DEFAULT_SIM_TIMELINE,
@@ -228,13 +233,24 @@ function OptimizerPanel({
           </View>
           <Text style={styles.optimizerSummary}>
             {recommendation.selected_stop}地点で{recommendation.rest_minutes}分休憩（
-            {recommendation.rest_start_time}〜{recommendation.rest_end_time}）→{' '}
-            {recommendation.estimated_arrival_time} 岐阜羽島IC到着
+            {formatRestWindow(
+              recommendation.service_date,
+              recommendation.rest_start_at,
+              recommendation.rest_end_at,
+              recommendation.rest_start_time,
+              recommendation.rest_end_time,
+            )}
+            ）→{' '}
+            {formatAbsoluteShort(recommendation.service_date, recommendation.estimated_arrival_at)}{' '}
+            岐阜羽島IC到着
           </Text>
           <Text style={styles.optimizerFormula}>
             到着枠 = 目標{optimization.conditions.restTargetMinutes}分 − 早め0分 − 渋滞
             {optimization.conditions.trafficDelayMinutes}分 = 出発後{optimization.thresholdMinutes}分以内
           </Text>
+          {recommendation.compliance && recommendation.compliance.status !== 'compliant' ? (
+            <Text style={styles.optimizerReason}>{recommendation.compliance.note}</Text>
+          ) : null}
           <View style={styles.candidateRow}>
             {recommendation.alternatives.map((alt) => {
               const selected = alt.status === 'selected';

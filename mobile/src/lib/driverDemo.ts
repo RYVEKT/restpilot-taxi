@@ -1,4 +1,4 @@
-import { FREE_FLOW_MINUTES, recommendPlan } from './planner';
+import { FREE_FLOW_MINUTES, localTodayServiceDate, recommendPlan } from './planner';
 import type { ParkingStatus, PlanRequest, Recommendation, SavedPlan } from './types';
 
 /** Single-device driver demo. All dispatch and health values here are synthetic. */
@@ -51,6 +51,7 @@ export function requestFromAssignment(
   > = DEMO_ASSIGNMENT,
 ): PlanRequest {
   return {
+    service_date: localTodayServiceDate(),
     departure_time: assignment.departureTime,
     rest_target_minutes: assignment.legalRestMinutes,
     advance_minutes: 0,
@@ -70,6 +71,7 @@ export function thresholdMinutes(request: PlanRequest): number {
 
 export function requestsEqual(a: PlanRequest, b: PlanRequest): boolean {
   return (
+    (a.service_date ?? localTodayServiceDate()) === (b.service_date ?? localTodayServiceDate()) &&
     a.departure_time === b.departure_time &&
     a.rest_target_minutes === b.rest_target_minutes &&
     a.advance_minutes === b.advance_minutes &&
@@ -87,6 +89,7 @@ export function planMatchesRecommendation(
 ): boolean {
   if (!plan || recommendation.outcome !== 'ok') return false;
   return (
+    plan.service_date === recommendation.service_date &&
     plan.selected_stop === recommendation.selected_stop &&
     plan.rest_start_time === recommendation.rest_start_time &&
     plan.rest_end_time === recommendation.rest_end_time &&

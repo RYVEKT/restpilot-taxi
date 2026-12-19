@@ -27,6 +27,7 @@ ALL_AVAILABLE = {"A": "available", "B": "available", "C": "available"}
 def make_plan_payload(**overrides: Any) -> dict[str, Any]:
     """Valid planner/plan request; keyword arguments override top-level fields."""
     payload: dict[str, Any] = {
+        "service_date": "2026-12-19",
         "departure_time": "07:00",
         "rest_target_minutes": 60,
         "advance_minutes": 0,

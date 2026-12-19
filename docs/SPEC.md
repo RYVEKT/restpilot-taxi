@@ -1,5 +1,16 @@
 # RestPilot v2 仕様書
 
+## 2026-12-19 追補：夜間・日付跨ぎと連続運転時間チェック
+
+- 計画・提案・実績を **運行日（`service_date`、`YYYY-MM-DD`）＋絶対ローカル日時（`YYYY-MM-DDTHH:MM`）** で扱うようにした。夜間運行や翌日にかかる休憩・到着、年跨ぎを扱える。`HH:MM` の既存フィールドは表示・後方互換のため残す。
+- 納品期限 `arrival_deadline`（`HH:MM`）は、出発日以降で**出発時刻以降の最初の出現**として絶対日時に解決する（例: 23:30 出発・02:00 期限 → 翌日 02:00）。レスポンスは `arrival_deadline_at`。期限ラベルは翌日なら `HH:MM（翌日）`。到着が期限ちょうどなら超過なし。
+- 休憩実績は `service_date` 省略時に計画から推定する（計画出発より前の時刻は翌日）。終了時刻が開始時刻以前なら翌日とみなす。同一時刻は 422、実績が 12 時間超は 422、休憩開始が計画の出発前・到着予定後は 422。重複判定は絶対日時の半開区間 `[start, end)`。
+- 改善基準告示（貨物自動車運送事業、令和4年厚生労働省告示第367号・2024-04-01 適用）のうち、**連続運転時間（4 時間、SA/PA 等に駐停車できない場合の 4 時間 30 分例外、休憩は 1 回おおむね 10 分以上・合計 30 分以上）** を参考値として評価し、`compliance` と `message` で警告する。選択ルール（閾値内で最も遅い駐車可能地点）は変えない。`reasons` の 2〜4 件の不変条件を守るため、警告文は `reasons` に混ぜない。
+- 判定は `compliant`（連続運転 240 分以下かつ休憩 30 分以上）、`exception_required`（241〜270 分。4 時間 30 分例外は当日のやむを得ない事情が必要で、計画の前提にはできない）、`violation`（271 分超または休憩 30 分未満）。これは**適法性の判定ではなく**、基準の確認を促す警告。
+- 停車候補の表示名を実在施設名（`港北PA（下り・デモ）`・`海老名SA（下り・デモ）`・`足柄SA（下り・デモ）`）に統一。所要時間・空き状況・地図形状は合成値。
+- 調査の一次情報・未確認事項・タクシー切り分け・専門家レビュー依頼は [regulatory-notes.md](./regulatory-notes.md) を参照。`PROBLEMS.md` の P-01〜P-03・P-08 は RESOLVED、P-17・P-21（過労運転防止選定機器・補助金）・P-22（タクシーの仮眠直後問題の分離）は要確認。
+- DB スキーマを変更したため、既存の `backend/restpilot.db` は削除して再シードが必要（P-04）。
+
 ## 2026-12-18 追補：東京〜岐阜羽島ICのマップ
 
 運行の自動取得後、ドライバーの「きょうの運行」と保存した計画の記録画面に `DriverRestMap` を表示。港北PA（A・20分）、海老名SA（B・50分）、足柄SA（C・85分）のうち選定した休憩候補を強調し、休憩時刻を表示する。条件変更中・再計画時は「前回の休憩提案」と表示する。施設名は実在、道路形状・所要時間・満空は合成値。全行程の休憩計画を網羅しない。基本所要時間は300分、標準運行は08:00発・海老名SA08:50〜09:50・14:00着・納品期限15:00。バックエンドとオフラインの固定区間を揃え、選択ルールは維持する。
@@ -9,18 +20,19 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 文書バージョン | 2.4（入口 2 つ＋ドライバー端末モックの自動取得・自動最適化フローを反映した実験版） |
-| 最終更新 | 2026-12-18 |
+| 文書バージョン | 2.5（夜間・日付跨ぎの絶対時刻モデルと連続運転時間チェックを反映した実験版） |
+| 最終更新 | 2026-12-19 |
 | 対象リポジトリ | `restpilot-v2`（バックエンド + モバイル/Web） |
 | 対象読者 | 開発者、将来このリポジトリを引き継ぐ AI / 人、POC 検討者 |
-| 関連文書 | [how-to-use.md](./how-to-use.md)（使い方）、[vehicle-linked-evolution.md](./vehicle-linked-evolution.md)（進化構想）、`../PROBLEMS.md`（既知の問題）、`../LAST_SESSION_LOG.md`（前回セッションの引き継ぎ）、`../READMEAI.txt`（AI 向け入口） |
+| 関連文書 | [how-to-use.md](./how-to-use.md)（使い方）、[regulatory-notes.md](./regulatory-notes.md)（規制・選定機器・タクシー切り分けの調査ノート）、[vehicle-linked-evolution.md](./vehicle-linked-evolution.md)（進化構想）、`../PROBLEMS.md`（既知の問題）、`../LAST_SESSION_LOG.md`（前回セッションの引き継ぎ）、`../READMEAI.txt`（AI 向け入口） |
 
 > **免責（必ず読むこと）**
 > - 本仕様は**実験用プロトタイプ**の実装仕様であり、実際の運行判断・運転の可否の判断には使えない。
 > - 表示・保存するデータはすべて**合成データ**。実在の企業・ドライバー・車両・渋滞・駐車場の情報ではない。
 > - 医療・法規・労務に関する助言ではない。眠気や体調に不安があるときは、予定にかかわらず安全を確保して速やかに休憩する、という前提をアプリは優先する。
 > - 認証・権限管理・テナント分離は未実装（デモ用ヘッダー方式）。インターネットに公開しないこと。
-> - 本仕様は実装（`backend/app/`、`mobile/src/`）と 2026-12-18 時点のテスト結果に基づく。齟齬を見つけたら `PROBLEMS.md` に追記し、実装を正とする。
+> - 本仕様は実装（`backend/app/`、`mobile/src/`）と 2026-12-19 時点のテスト結果に基づく。齟齬を見つけたら `PROBLEMS.md` に追記し、実装を正とする。
+> - 連続運転時間の `compliance` は改善基準告示の一部（連続運転時間）を固定デモ区間の単一休憩について評価した参考値であり、その他の拘束時間・休息期間・2日平均運転時間等や実際の適法性は判定しない。
 
 ---
 
@@ -44,6 +56,8 @@
 
 - **ドライバー端末デモ（`/driver`）**: 1 台の端末枠（`DeviceFrame`）の中で、乗務開始 → ヘルスデバイス（モック `b.ring G2`）接続 → 配車システム（モック）からの運行自動取得 → 休憩地点の自動最適化 → 計画確定 → 実績記録（車両センサー/手入力）→ 履歴確認（`DriverApp`）。配車情報・健康デバイス・法定休憩 60 分はクライアント内モック（`driverDemo.ts`、`PROBLEMS.md` P-20）。条件の手動編集と手入力記録は折りたたみ内に残す
 - 固定デモ区間（東京 → 岐阜羽島IC、休憩なし 300 分）の決定論的ルールによる休憩提案
+- 運行日（`service_date`）＋絶対ローカル日時のデータモデル。夜間運行・日付跨ぎの休憩・到着・翌日納品期限・年跨ぎを扱える
+- 改善基準告示（貨物自動車運送事業）の連続運転時間（4 時間、例外 4 時間 30 分、休憩 30 分以上）の参考判定 `compliance` と警告表示。選択ルールは変えない
 - 提案の理由・代替候補の判定表示、条件を満たさない場合の再計画（`replan`）
 - 計画の保存（ドライバーの割当車両へ自動紐付け）、実績記録、履歴表示
 - 睡眠（モック `b.ring G2` / 手入力）は端末内のみで扱い、サーバーへ送信しない
@@ -54,7 +68,7 @@
 - 交通 ETA プロバイダー抽象化（既定 `mock`、`tomtom` は fail closed で 503）
 - API 未接続時のオフラインモード（端末内メモリ上のモックで同一画面を操作可能）
 - デモデータのシード（冪等）
-- バックエンド 102 件・モバイル 29 件（planner 7 + simulation 12 + offline 3 + driverDemo 5 + driverJourney 2）の自動テスト
+- バックエンド 126 件（test_api 77 / test_compliance 11 / test_planner 14 / test_traffic 24）・モバイル 37 件（planner 13 + simulation 12 + offline 5 + driverDemo 5 + driverJourney 2）の自動テスト
 
 ### 1.4 非スコープ（未実装・本番前の必須事項）
 
@@ -65,9 +79,12 @@
 - 車両サイズ・冷凍機・駐車マス制約による候補フィルタ
 - リアルタイムの駐車場満空情報、経路探索、任意区間のルーティング
 - 数理最適化エンジンや時間依存の旅行時間予測に基づく経路・休憩計画の厳密解探索（シミュレーションのルート最適化は固定候補 A/B/C に対する閾値ルール選択）
+- 改善基準告示の全項目の評価（拘束時間・休息期間・2日平均/2週間平均運転時間、複数休憩をまたぐ連続運転時間、4時間30分例外の事後記録・除外時間、分割休息・2人乗務等の特例）。現在は固定区間の単一休憩に対する連続運転時間の参考チェックのみで、適法性は判定しない
+- 過労運転防止選定機器への適合・連携、補助金申請対応、ドライバーの疲労・眠気の測定（`PROBLEMS.md` P-21）
+- タクシー（一般乗用旅客自動車運送事業）向けの改善基準・仮眠直後事故への対応（`PROBLEMS.md` P-22。トラックの休憩計画と分離して別途検討）
 - 車両・ドライバーの交代履歴（現在は 1 ドライバー : 1 車両）
 - DB マイグレーション（`create_all` のみ。スキーマ変更時は DB 再作成が必要）
-- 休憩実績の修正・削除、計画の取り消し、複数休息日の管理、日付をまたぐ予定の管理
+- 休憩実績の修正・削除、計画の取り消し、複数休憩日の管理
 - プッシュ通知、アラート、オフラインでの永続化・再同期
 - 実際の冷凍車温度管理・車内 CO2 濃度の計測（シミュレーション画面の荷室温度・CO2 はデモ用の合成値で、法令・業界基準や実センサー仕様に基づかない）
 - 実道路形状・経路探索に基づく地図（シミュレーションの地図は模式図）
@@ -82,6 +99,9 @@
 | 計画（plan） | 提案結果をドライバーに紐付けて保存したレコード。任意で車両（`vehicle_id`）に紐付く |
 | 実績（rest record） | 計画に対して実際に取った休憩の記録。1 計画につき最大 1 件 |
 | `recorded_via` | 実績の記録方法。`manual`（手入力）または `vehicle_sensor`（車両センサー反映） |
+| 運行日（`service_date`） | 計画・実績の基準日 `YYYY-MM-DD`。計画リクエストで省略時はサーバー（オフラインでは端末）のローカル当日 |
+| 絶対ローカル日時 | `YYYY-MM-DDTHH:MM`。タイムゾーンを持たない単一ローカルタイムゾーン前提の日時（例 `2026-12-20T00:20`） |
+| `compliance` | 改善基準告示の連続運転時間（4 時間・例外 4 時間 30 分・休憩 30 分以上）の参考判定。`compliant` / `exception_required` / `violation`。適法性の判定ではない |
 | 閾値（threshold） | `目標休憩時間 − 早めの休憩 − 渋滞による遅れ`。候補地点が対象になる時間的窓 |
 | `replan` | 条件を満たす候補がない状態。休憩時間は自動で延長・削減せず、条件見直しを促す |
 | 車台番号 | 車両識別のための番号。モデル上は `chassis_number`（一意） |
@@ -104,9 +124,10 @@
 | モバイル / Web | Expo SDK 58 / expo-router / React Native / TypeScript | `mobile/src/` | ホーム、ドライバー画面、配車ダッシュボード、運行シミュレーション、オフラインモック |
 | 地図描画 | `react-native-svg` 15.16.0 | `mobile/src/components/SimulationMap.tsx` | 合成マップ・ルート・トラックアイコンの描画（Web / React Native 共通） |
 | 交通プロバイダー | `mock`（既定）/ `tomtom`（任意） | `backend/app/traffic.py` | ETA（遅れ分数）の取得 |
+| 連続運転時間チェック | Python（正）/ TypeScript（写し） | `backend/app/compliance.py`、`mobile/src/lib/planner.ts` | 改善基準告示の連続運転時間（240/270/30 分）の参考判定 `compliance` |
 | DB | SQLite（既定 `sqlite:///./restpilot.db`、`backend/` 起動時） | `backend/restpilot.db`（Git 無視） | 企業・ドライバー・車両・計画・実績 |
 
-モバイル側は同じ提案ルールを `mobile/src/lib/planner.ts` に TypeScript で実装している（オフライン用）。両者は基本的に同じ規則だが、**細部に未統一の差異がある**（`PROBLEMS.md` の P-01〜P-03 参照）。運行シミュレーションは `mobile/src/lib/simulation.ts` の純粋関数だけで計算し、バックエンドへ運行データを送信しない（`checkHealth()` で接続バッジを更新するのみ）。ルート最適化も `simulation.ts` が `planner.ts` の `recommendPlan` を呼び出すクライアント内計算で、合成条件（渋滞遅れ・目標休憩時間・駐車場の空き状況）を手動で切り替えて計算する。実交通データ・SA/PA のリアルタイム満空情報は取得しない。Cloudflare Pages 等の `https` 静的配信では、`EXPO_PUBLIC_API_URL` 未設定のときクライアントを `OFFLINE_ONLY` とし、`/health` を含む API リクエストを一切送らず端末内モックで動作する（画面の接続バッジは「オフライン」）。SPA フォールバック用に `mobile/public/_redirects`（`/* /index.html 200`）を `mobile/dist/` へコピーする。手順は `docs/deploy-cloudflare-pages.md`。
+モバイル側は同じ提案ルールを `mobile/src/lib/planner.ts` に TypeScript で実装している（オフライン用）。両者は規則・理由文・絶対日時の扱い・`compliance` 判定まで統一済み（2026-12-19、`PROBLEMS.md` の P-01〜P-03 は RESOLVED）。オンライン時はバックエンドの結果を正とし、オフライン計算は参考情報として同じ形で扱う。連続運転時間の判定は `backend/app/compliance.py` が正で、`planner.ts` の `evaluateContinuousDriving` が写し。運行シミュレーションは `mobile/src/lib/simulation.ts` の純粋関数だけで計算し、バックエンドへ運行データを送信しない（`checkHealth()` で接続バッジを更新するのみ）。ルート最適化も `simulation.ts` が `planner.ts` の `recommendPlan` を呼び出すクライアント内計算で、合成条件（渋滞遅れ・目標休憩時間・駐車場の空き状況）を手動で切り替えて計算する。実交通データ・SA/PA のリアルタイム満空情報は取得しない。Cloudflare Pages 等の `https` 静的配信では、`EXPO_PUBLIC_API_URL` 未設定のときクライアントを `OFFLINE_ONLY` とし、`/health` を含む API リクエストを一切送らず端末内モックで動作する（画面の接続バッジは「オフライン」）。SPA フォールバック用に `mobile/public/_redirects`（`/* /index.html 200`）を `mobile/dist/` へコピーする。手順は `docs/deploy-cloudflare-pages.md`。
 
 ### 3.2 実行環境・ポート
 
@@ -170,21 +191,21 @@
 1. 初期表示（`boarding`）: ブランド表示、見出し「乗務を開始して、きょうの休憩を計画する。」、3 ステップの説明（ヘルスデバイスと接続 / 配車システムから運行を取得 / 休憩地点を自動で最適化）、「乗務を開始する」ボタン（`start-shift-button`）、プライバシー注記。
 2. ボタン押下でヘルスデバイス（モック）への接続をシミュレート（約 0.4 秒）。`b.ring G2（モック）` に接続済みになる。
 3. 続けて配車システム（モック）から本日の運行を自動取得（約 0.5 秒）。運行番号 `RP-204` を取得。
-4. 取得した条件（出発 `08:00`・目標休憩 `60` 分・早め `0`・渋滞遅れ `0`・駐車場 A/B `available`・C `uncertain`・納品期限 `15:00`）で `recommendPlan` を自動実行（約 0.4 秒）し、`ready` に遷移する。通常は **B地点（デモ）・08:50〜09:50・到着予定 14:00** が選ばれ、「最適化しました」と表示される。
+4. 取得した条件（運行日は端末のローカル当日、出発 `08:00`・目標休憩 `60` 分・早め `0`・渋滞遅れ `0`・駐車場 A/B `available`・C `uncertain`・納品期限 `15:00`）で `recommendPlan` を自動実行（約 0.4 秒）し、`ready` に遷移する。通常は **海老名SA（下り・デモ）（B）・08:50〜09:50・到着予定 14:00** が選ばれ、「最適化しました」と表示される。基本ケース（B・60 分）は休憩後の連続運転が 250 分となり `compliance.status = exception_required` の警告を表示する（C・90 分なら 215 分で `compliant`、A は 280 分で `violation`）。
 5. 自動取得に失敗して `replan` になる場合は、その警告を表示して保存を無効にする。
 
 #### 4.2.2 「きょうの運行」タブ
 
 - ヘッダー: `DRIVER ・ きょうの運行`、ドライバー 01、`DEMO` バッジ。
 - 取得元バー: `配車システム（モック）から自動取得`。
-- 本日の運行カード: 運行番号 `RP-204`（`自動取得` バッジ）、出発 東京営業所（デモ） `08:00`、目的地 岐阜羽島IC（デモ）・納品期限 `15:00`、車両 `品川 100 あ 12-34 ・ 大型ウイングトラック`（車台 `RP2-DEMO-0001`）、法定休憩（デモ値）`60分`（注記「デモ設定・要確認」）、注意文「法定休憩 60分はデモ用の固定値です。実際の適用時間は法令・会社の規定に基づき要確認です。」。
+- 本日の運行カード: 運行番号 `RP-204`（`自動取得` バッジ）、出発 東京営業所（デモ） `08:00`、目的地 岐阜羽島IC（デモ）・納品期限 `15:00`、車両 `品川 100 あ 12-34 ・ 大型ウイングトラック`（車台 `RP2-DEMO-0001`）、法定休憩（デモ値）`60分`（注記「デモ設定・要確認」）、注意文「法定休憩 60分はデモ用の固定値です。実際の適用時間は法令・会社の規定に基づき要確認です。基本ケース（B地点・60分休憩）は休憩後の連続運転が250分となり4時間を超えるため例外扱いです。C地点（目標90分）を選ぶと連続運転は215分で4時間以内になります。」。
 - ヘルス接続サマリー（`health-summary`）: `b.ring G2（モック） 接続済み`、睡眠 6時間40分（23:10〜05:50）・端末内のみ。
 - 休憩計画セクション（`自動最適化` バッジ）と状態ボックス（`optimize-status`）:
   - `optimized`: 「最適化しました」（自動計算直後）または「最適化済み」。選定地点・休憩時間・到着予定と、計算式「目標60分 − 早め0分 − 渋滞0分 = 出発後60分以内」を表示。
   - `dirty`: 条件を編集したが未計算の状態。「条件が変わりました。『この条件で計算』を押すと、休憩地点とルートを更新します。表示中は前回の最適化結果です。」
   - `calculating`: 「計算中…」とスピナー。前回の提案を表示したまま、計算完了後に更新する。
   - `replan`: 「条件の見直しが必要」と `replan` バッジ、メッセージと理由（先頭 2 件）、前回の有効な提案を表示中である旨。保存ボタンは無効。
-- 提案カード: 「おすすめの休憩」、選定地点（例 `B地点（デモ）`）、`空き確認済み` バッジ、ルート図（`RouteStrip`）、休憩時間帯・分数・到着予定・出発時刻、納品期限超過時の警告（地点・休憩時間は変えない）、理由文（先頭 2 件）。計算中は半透明オーバーレイ（`driver-calculating-overlay`、「計算中…」）と提案カード上部に「前回の提案を表示中 / 前回の最適化結果を表示中」を表示。
+- 提案カード: 「おすすめの休憩」、選定地点（例 `海老名SA（下り・デモ）`）、`空き確認済み` バッジ、ルート図（`RouteStrip`）、休憩時間帯・分数・到着予定・出発時刻（翌日にまたがる時刻は `12/20 00:20` のように日付付き）、納品期限超過時の警告（地点・休憩時間は変えない）、`compliance.status` が `compliant` 以外のときの警告カード（`exception_required` は「連続運転時間が4時間を超えます（例外扱い）」、`violation` は「連続運転時間が改善基準告示の上限を超えます」と `note`。地点・休憩時間は変えない）、理由文（先頭 2 件）。計算中は半透明オーバーレイ（`driver-calculating-overlay`、「計算中…」）と提案カード上部に「前回の提案を表示中 / 前回の最適化結果を表示中」を表示。
 - 「この休憩で計画を確定する」（`save-plan-button`）: `POST /api/plans`（オフライン時は `localSavePlan`）で保存。`optimized` 以外では無効。保存後は「計画を確定しました」と実績内容を表示し、「実績の記録へ」ボタンで「記録」タブへ移動する。
 - 条件の手動編集（`manual-edit-toggle`「条件を手動で編集」）: 初期状態は折りたたみ。展開すると次を編集できる:
   - 出発時刻 `07:00` / `08:00` / `09:00` / `10:00` / `11:00`（testID `departure-*`）
@@ -202,14 +223,14 @@
 
 - 対象計画は `selectedPlan`（選択・保存した計画）、なければ履歴から未記録の計画、なければ先頭の計画。計画が無い場合は「確定済みの計画はまだありません。」。
 - 実績未記録の計画:
-  - 「確定済みの休憩計画」、地点・`記録待ち` バッジ、予定時刻（例 `08:50〜09:50`）・到着予定、出発時刻・ナンバー。
+  - 「確定済みの休憩計画」、地点・`記録待ち` バッジ、予定時刻（例 `08:50〜09:50`。翌日にまたがる場合は `12/20 00:20〜01:20`）・到着予定、出発時刻・ナンバー。
   - **車両センサー（モック）ボックス**: `GET /api/me/vehicle` の `rest_detected` と計画の `selected_stop` を照合。
-    - 一致する場合（`demo-01` の自動条件では B地点 08:50〜09:50）: 「PブレーキON」バッジ、「{地点}で {開始}〜{終了} の停車を検知しました。」、駐車場観測、停車開始時刻、「センサー検知で記録する」（`sensor-record-button`）。押すと `parked_confirmed=true`・検知時刻・検知した駐車場フィードバック・`recorded_via='vehicle_sensor'` で `POST /api/rests`（オフライン時は `localRecordRest`）。
+    - 一致する場合（`demo-01` の自動条件では 海老名SA（下り・デモ） 08:50〜09:50）: 「PブレーキON」バッジ、「{地点}で {開始}〜{終了} の停車を検知しました。」、駐車場観測、停車開始時刻、「センサー検知で記録する」（`sensor-record-button`）。押すと `parked_confirmed=true`・検知時刻・検知した駐車場フィードバック・`recorded_via='vehicle_sensor'` で `POST /api/rests`（オフライン時は `localRecordRest`）。日付は送らず、サーバー／オフラインが計画の `service_date` と出発時刻から推定する（夜間運行で翌日0時以降の検知時刻は翌日として扱われる）。
     - 地点が一致しない場合: 車両の停車地点が計画と異なる旨を表示し、ワンタップ記録ボタンは出さない。
     - 検知データが無い場合: 手入力での記録案内のみ。
-  - **手入力で記録する**（`manual-record-toggle`）: 初期状態は折りたたみ。展開すると「駐車できたことを確認しました」チェック（`parked-checkbox`、初期 OFF。ON でないと保存不可）、休憩開始・終了（`actual-start-input` / `actual-end-input`、初期値は計画の予定時刻、`HH:MM`）、駐車場フィードバック（`空いていた` / `満車だった` / `わからない`、testID `feedback-*`）、「実績を記録する」（`save-rest-button`、`recorded_via='manual'`）。
-  - 保存後は「記録済み」バッジと「休憩を記録しました」、実績時刻・分数・駐車場フィードバック・記録方法（車両センサー（モック）/ 手入力）を表示し、履歴を再読込する。
-- これまでの記録: `GET /api/me/history` を新しい順（`created_at DESC, id DESC`）で表示。各計画に地点・分数、`記録済み` / `予定` バッジ、出発・休憩予定・到着予定、実績があれば実績時刻・分数・駐車場フィードバック・記録方法、保存日時、ナンバー。別の計画を選ぶリンク（`history-plan-{id}`）で対象を切り替えられる。「更新」で再取得。
+  - **手入力で記録する**（`manual-record-toggle`）: 初期状態は折りたたみ。展開すると「駐車できたことを確認しました」チェック（`parked-checkbox`、初期 OFF。ON でないと保存不可）、休憩開始・終了（`actual-start-input` / `actual-end-input`、初期値は計画の予定時刻、`HH:MM`）、駐車場フィードバック（`空いていた` / `満車だった` / `わからない`、testID `feedback-*`）、「実績を記録する」（`save-rest-button`、`recorded_via='manual'`）。日付入力欄はなく、画面に「日付をまたぐ休憩は、終了時刻を開始時刻より前にすると翌日として記録されます（例: 23:50〜00:50）。夜間運行で翌日0時以降に開始する場合は、そのままの時刻で記録できます。」と表示する。サーバー／オフラインは計画の出発・到着予定を基準に、開始時刻が出発より前なら翌日、終了時刻が開始時刻以前なら翌日と推定する。開始＝終了、12 時間超、計画の出発前・到着予定後は 422 で拒否する。
+  - 保存後は「記録済み」バッジと「休憩を記録しました」、実績時刻（翌日は日付付き）・分数・駐車場フィードバック・記録方法（車両センサー（モック）/ 手入力）を表示し、履歴を再読込する。
+- これまでの記録: `GET /api/me/history` を運行日の新しい順（`service_date DESC, departure_at DESC, id DESC`）で表示。各計画に地点名・分数、`記録済み` / `予定` バッジ、出発・休憩予定・到着予定（翌日は日付付き）、実績があれば実績時刻・分数・駐車場フィードバック・記録方法、保存日時、ナンバー。別の計画を選ぶリンク（`history-plan-{id}`）で対象を切り替えられる。「更新」で再取得。
 - フッター注記: 睡眠・体調データは端末内だけで扱い、記録や運行管理者画面には表示しないこと、すべて合成データであることを表示。
 - エラー（422・403・404・409 等）は画面内に表示する。
 
@@ -225,11 +246,11 @@
   - 保存プラン数 / 実績記録数
   - 車台番号、全長・全高、冷凍機有無
   - 車両センサー（モック）: 最終観測時刻、位置、走行/停車状態、駐車場観測、停車開始時刻
-  - 最新の計画: 地点名、出発・休憩予定・到着予定、保存日時
-  - 最新の実績: 実績時刻・分数・駐車場フィードバック・記録方法
+  - 最新の計画: 地点名（例 `海老名SA（下り・デモ）`）、出発・休憩予定・到着予定（翌日にまたがる時刻は `12/20 00:20` のように日付付き）、保存日時。最新計画は `service_date DESC, departure_at DESC, id DESC` の先頭
+  - 最新の実績: 実績時刻（翌日は日付付き）・分数・駐車場フィードバック・記録方法。最新実績は `actual_start_at DESC, id DESC` の先頭
 - 見出しは `運行管理ダッシュボード`。タイトル横の「ライブ運行デモ」ボタンで `/simulation` を開く。
 - 「更新」で再取得。エラー表示・読み込み表示あり。
-- オフライン時は `OFFLINE_ONLY` / メモリ内モックで動作し、同じ SPA セッション内で `/driver` が保存した計画・記録を一覧に反映する（`OFFLINE_PLANS` 共有）。ページ再読み込みで初期化される。
+- オフライン時は `OFFLINE_ONLY` / メモリ内モックで動作し、同じ SPA セッション内で `/driver` が保存した計画・記録を一覧に反映する（`OFFLINE_PLANS` 共有。計画は保存時の配列順＝新しい順、最新実績は `created_at` 降順）。ページ再読み込みで初期化される。
 
 ### 4.4 運行シミュレーション画面（`/simulation`）
 
@@ -267,7 +288,7 @@
 
 **アルゴリズム**: 既存の休憩提案ルール（`mobile/src/lib/planner.ts` の `recommendPlan`。バックエンド `backend/app/planner.py` と同じ決定論的ルール）をそのまま再利用する。新しい最適化エンジンや数理最適化ではなく、以下の候補選択ルールである。
 
-1. 入力を `PlanRequest` に変換する: `departure_time = '07:00'`、`rest_target_minutes = 目標休憩時間`（15〜240 に正規化）、`advance_minutes = 0`（固定）、`traffic_delay_minutes = 渋滞遅れ`（0〜120 に正規化）、`parking = 各候補の駐車場空き状況`、`arrival_deadline = null`。
+1. 入力を `PlanRequest` に変換する: `service_date = 端末のローカル当日`（省略時と同じ）、`departure_time = '07:00'`、`rest_target_minutes = 目標休憩時間`（15〜240 に正規化）、`advance_minutes = 0`（固定）、`traffic_delay_minutes = 渋滞遅れ`（0〜120 に正規化）、`parking = 各候補の駐車場空き状況`、`arrival_deadline = null`。
 2. 到着枠（閾値） `thresholdMinutes = 目標休憩時間 − 0 − 渋滞遅れ` を計算する。
 3. 各候補地点（A=20分、B=50分、C=85分）について、`minutes_from_start <= threshold` かつ `parking[地点] === 'available'` のときだけ「休憩可（feasible）」とする。`uncertain`（空き不明）と `full`（満車）は対象外。
 4. 休憩可の候補のうち、`minutes_from_start` が**最も大きい**（＝最も遅い）地点を 1 つ選ぶ。休憩可がなければ `outcome = 'replan'`、`timeline = null`。
@@ -295,6 +316,7 @@
 
 - 目標60分・早め0分・遅れ0以上では閾値が最大 60 分のため、C地点（85分）は常に対象外になる（C を選ぶには目標90分など閾値を 85 以上にする必要がある）。
 - 休憩地点が変わっても、到着時刻は `300 + 休憩分数 + 渋滞遅れ` で決まる（既定の60分・遅れ0なら A/B とも 13:00）。一方で休憩時間帯・休憩中の停車位置・後続候補の通過時刻・CO2/温度イベントの時刻は変わる。
+- ルート最適化パネルでは、提案の `compliance.status` が `compliant` 以外のとき `compliance.note` を結果の計算式の下に表示する（例: 初期の A・60分は連続運転 280 分で `violation`、B・60分は 250 分で `exception_required`、C・90分は 215 分で `compliant`）。警告表示のみで選択ルールは変えない。候補ピルと地図のラベルは合成マップ用に `A`/`B`/`C` 地点表記のまま（実在施設名は `/driver` と `/fleet` の計画・実績表示で使う）。
 - **「最適化」の位置づけ**: ここでの最適化は、固定区間の候補から「時間枠内かつ駐車場が空いている最も遅い地点」を選ぶ決定論的ルールであり、走行時間・到着時刻・費用の数理最適化や、リアルタイム交通・SA 混雑予測に基づく探索ではない。条件は画面上の合成チップで与える。
 
 **画面の状態遷移**（`OptimizeStatus = 'optimized' | 'dirty' | 'calculating' | 'replan'`）:
@@ -361,7 +383,9 @@
 
 ## 5. 休憩提案ロジック仕様
 
-実装: `backend/app/planner.py`（正）、`mobile/src/lib/planner.ts`（オフライン用の写し）。決定的（乱数なし）。
+実装: `backend/app/planner.py`（正）、`backend/app/compliance.py`（連続運転時間チェックの正）、`mobile/src/lib/planner.ts`（オフライン用の写し）。決定的（乱数なし）。
+
+時刻モデル: 入力は運行日 `service_date` と `HH:MM`、内部計算とレスポンスは単一ローカルタイムゾーン前提の絶対ローカル日時 `YYYY-MM-DDTHH:MM`（`backend/app/timeutils.py` / `planner.ts`）。タイムゾーン変換は行わない。
 
 ### 5.1 デモ区間の定数
 
@@ -370,28 +394,32 @@
 | 出発地 | 東京（デモ出発地） |
 | 目的地 | 岐阜羽島IC（デモ目的地） |
 | 休憩なし所要時間 `TOTAL_FREE_FLOW_MINUTES` | 300 分 |
-| 停車候補 A | `A地点（デモ）`、出発から 20 分 |
-| 停車候補 B | `B地点（デモ）`、出発から 50 分 |
-| 停車候補 C | `C地点（デモ）`、出発から 85 分 |
+| 停車候補 A | `港北PA（下り・デモ）`、出発から 20 分 |
+| 停車候補 B | `海老名SA（下り・デモ）`、出発から 50 分 |
+| 停車候補 C | `足柄SA（下り・デモ）`、出発から 85 分 |
+
+施設名は実在の SA/PA 名を使ったデモ表記。所要時間・位置関係・駐車場の空き状況は合成値で、実際の道路形状・時刻・満空情報ではない。
 
 ### 5.2 入力（PlannerRequest）と制約
 
 | フィールド | 型 | 制約・既定 | 説明 |
 | --- | --- | --- | --- |
-| `departure_time` | string | 必須、`HH:MM`（00:00〜23:59、2 桁ゼロ埋め） | 出発時刻 |
+| `service_date` | string（date） | 任意、`YYYY-MM-DD` の実在日付、省略時はサーバーのローカル当日（オフラインは端末のローカル当日） | 運行日 |
+| `departure_time` | string | 必須、`HH:MM`（00:00〜23:59、2 桁ゼロ埋め） | 出発時刻（`service_date` 上の時刻） |
 | `rest_target_minutes` | int | 必須、15〜240 | 目標休憩時間 |
 | `advance_minutes` | int | 0〜240、既定 0 | 早めの休憩（差し引く分数） |
 | `traffic_delay_minutes` | int | 0〜120、既定 0 | 渋滞による遅れ（差し引く分数） |
 | `parking` | object | 必須、`A` / `B` / `C` 各 `available` \| `uncertain` \| `full`、余分なキー不可 | 各地点の駐車場状態 |
-| `arrival_deadline` | string \| null | 任意、`HH:MM` | 納品期限 |
+| `arrival_deadline` | string \| null | 任意、`HH:MM` | 納品期限。出発日以降で出発時刻以降の最初の出現に解決（例: 23:30 出発・02:00 期限 → 翌日 02:00）。翌日になる場合はラベルに `（翌日）` を付ける |
 
-すべてのリクエストモデルは `extra="forbid"`（未知フィールドは 422）。これにより睡眠・体調などのヘルス系フィールドを送っても保存・受理されない。
+すべてのリクエストモデルは `extra="forbid"`（未知フィールドは 422）。これにより睡眠・体調などのヘルス系フィールドを送っても保存・受理されない。時刻は 2 桁ゼロ埋めの `HH:MM` のみ受理し、`7:00`・`24:00` 等は 422。
 
 ### 5.3 計算式（バックエンド `recommend`）
 
 ```
-departure = parse_hhmm(departure_time)        # 0..1439
-threshold = rest_target_minutes - advance_minutes - traffic_delay_minutes
+service_date  = request.service_date                  # date
+departure_at  = combine_local(service_date, departure_time)   # YYYY-MM-DDTHH:MM
+threshold     = rest_target_minutes - advance_minutes - traffic_delay_minutes
 
 for each stop in [A(20), B(50), C(85)]:
     within   = stop.minutes_from_start <= threshold      # 境界を含む
@@ -401,20 +429,32 @@ for each stop in [A(20), B(50), C(85)]:
 selected = feasible な候補のうち minutes_from_start が最大のもの（なければ None）
 outcome  = "ok" if selected else "replan"
 
-arrival_abs = departure + 300 + traffic_delay_minutes + rest_target_minutes
-estimated_arrival_time = format_hhmm(arrival_abs)      # 1440 で折り返す
-delivery_conflict = (arrival_deadline is not None) and ((arrival_abs % 1440) > deadline)
+arrival_at = departure_at + 300 + traffic_delay_minutes + rest_target_minutes
+
+deadline_at = None
+if arrival_deadline is not None:
+    deadline_at = combine_local(service_date, arrival_deadline)
+    if deadline_at < departure_at:
+        deadline_at += 1 day          # 出発より前の HH:MM は翌日
+delivery_conflict = deadline_at is not None and arrival_at > deadline_at   # 同時刻は超過なし
 
 if selected:
-    rest_start_time = format_hhmm(departure + selected.minutes_from_start)
-    rest_end_time   = format_hhmm(departure + selected.minutes_from_start + rest_target_minutes)
+    rest_start_at = departure_at + selected.minutes_from_start
+    rest_end_at   = rest_start_at + rest_target_minutes
+    compliance = evaluate_continuous_driving(
+        first_leg_minutes  = selected.minutes_from_start,
+        second_leg_minutes = 300 - selected.minutes_from_start,
+        rest_minutes       = rest_target_minutes,
+    )
 else:
-    rest_start_time = rest_end_time = null
+    rest_start_at = rest_end_at = compliance = None
 ```
 
 - `rest_minutes` は常に `rest_target_minutes` と等しい（**自動で延長・短縮しない**）。
 - `delay_minutes` は入力の `traffic_delay_minutes` をそのまま返す。
-- 納品期限の判定は、選択の有無にかかわらず計算される（バックエンド）。期限超過でも選択地点・休憩時間は変えない。
+- 納品期限の判定は選択の有無にかかわらず行い、期限超過でも選択地点・休憩時間は変えない。`reasons` と `message` の期限ラベルは、期限が翌日なら `HH:MM（翌日）`、同じ日なら `HH:MM`。
+- 表示用の `*_time` は `HH:MM`（`strftime('%H:%M')`、日付を跨ぐと 0 時に折り返す）。日付をまたぐ比較・表示には絶対日時の `*_at` を使う。
+- `compliance` は選択時のみ計算し、`replan` では `null`。`compliance` は選択ルールに影響しない。
 
 ### 5.4 出力
 
@@ -423,49 +463,93 @@ else:
 | フィールド | 内容 |
 | --- | --- |
 | `outcome` | `ok` / `replan` |
+| `service_date` | 入力の運行日 `YYYY-MM-DD` |
 | `selected_stop` | `A`/`B`/`C` または null |
-| `stop_name` | 例 `B地点（デモ）` または null |
+| `stop_name` | 例 `海老名SA（下り・デモ）` または null |
 | `stop_minutes_from_start` | 20/50/85 または null |
 | `rest_minutes` | 目標休憩時間 |
-| `departure_time` | 入力の出発時刻 |
-| `rest_start_time` / `rest_end_time` | `HH:MM` または null |
-| `estimated_arrival_time` | `HH:MM`（1440 分で折り返し） |
+| `departure_time` | 入力の出発時刻 `HH:MM` |
+| `departure_at` | 絶対ローカル日時 `YYYY-MM-DDTHH:MM` |
+| `rest_start_time` / `rest_end_time` | `HH:MM` または null（日付跨ぎは 0 時折り返し） |
+| `rest_start_at` / `rest_end_at` | 絶対ローカル日時または null |
+| `estimated_arrival_time` | `HH:MM`（日付跨ぎは 0 時折り返し） |
+| `estimated_arrival_at` | 絶対ローカル日時 |
+| `arrival_deadline_at` | 解決後の納品期限の絶対ローカル日時または null |
 | `delay_minutes` | 入力の渋滞遅れ |
-| `delivery_conflict` | 納品期限を過ぎるか |
-| `reasons` | 選択理由・非選択候補の理由・replan 助言などの日本語文リスト |
+| `delivery_conflict` | 到着が納品期限を過ぎるか（同時刻は false） |
+| `compliance` | 連続運転時間の参考判定（下記）。`replan` では null |
+| `reasons` | 選択理由・非選択候補の理由・replan 助言などの日本語文リスト（選択理由は 2〜4 件。納品期限超過の追記あり。`compliance` 警告は含めない） |
 | `alternatives` | A/B/C 各 `{stop_id, stop_name, status: selected\|feasible\|infeasible, reason}` |
-| `message` | 1 行サマリー（選択時は地点・休憩時間・到着予定。replan 時は見直し案内） |
+| `message` | 1 行サマリー。選択時は地点（実在施設名）・休憩時間・到着予定。`compliance.status != compliant` なら `連続運転時間が4時間を超えるため、休憩地点の確認が必要です。` を追記。納品期限超過なら期限ラベル付きの追記。replan 時は見直し案内 |
+
+`compliance`（`ComplianceOut`）の形:
+
+| フィールド | 内容 |
+| --- | --- |
+| `rule` | `改善基準告示 第4条第1項第7号・第8号（連続運転時間）` |
+| `max_continuous_driving_minutes` | 240 |
+| `exception_max_continuous_driving_minutes` | 270 |
+| `continuous_driving_minutes` | 休憩前後の長い方の運転時間（分） |
+| `rest_minutes` | 計画休憩時間 |
+| `rest_meets_minimum` | 休憩が 30 分以上か |
+| `status` | `compliant` \| `exception_required` \| `violation` |
+| `note` | 判定理由の日本語文（例外は計画の前提にできない旨を含む） |
 
 ### 5.5 代表例
 
 | 入力 | 閾値 | 結果 |
 | --- | --- | --- |
-| 08:00、60 分、早めなし、遅れなし、A/B/C 空きあり、期限なし | 60 | **B**（20 ≤ 60、50 ≤ 60、85 > 60）。休憩 08:50〜09:50、到着 14:00 |
-| 同じ、B が `uncertain` | 60 | **A**（B は不確実で対象外）。08:20〜09:20、到着 14:00 |
+| 2026-12-19、08:00、60 分、早めなし、遅れなし、A/B/C 空きあり、期限なし | 60 | **B（海老名SA（下り・デモ））**（20 ≤ 60、50 ≤ 60、85 > 60）。休憩 08:50〜09:50、到着 14:00、`compliance = exception_required`（休憩後 250 分） |
+| 同じ、90 分、A/B/C 空きあり | 90 | **C（足柄SA（下り・デモ））**。休憩 08:25〜09:55、到着 13:30、`compliance = compliant`（休憩後 215 分） |
+| 同じ、B が `uncertain` | 60 | **A（港北PA（下り・デモ））**（B は不確実で対象外）。08:20〜09:20、到着 14:00、`compliance = violation`（休憩後 280 分） |
 | 同じ、B が `full`、A が `uncertain`、C 空きあり | 60 | **replan**（C は 85 > 60 で時間外） |
 | 08:00、60 分、30 分早め、+11 分遅れ | 19 | **replan**（閾値 19 < A の 20 分） |
 | 08:00、60 分、早めなし、遅れなし、全空き、期限 11:00 | 60 | **B** 選択のまま、`delivery_conflict = true`（到着 14:00 > 11:00） |
-| 07:00、60 分、A 空きあり・B 不確実・C 満車 | 60 | **A**。07:20〜08:20、到着 13:00（`demo-02` サンプル） |
+| 2026-12-19、23:30、60 分、全空き、期限 02:00 | 60 | **B**。休憩 12-20 00:20〜01:20、到着 12-20 05:30、期限 `12-20T02:00`、`delivery_conflict = true`、`compliance = exception_required` |
+| 07:00、60 分、A 空きあり・B 不確実・C 満車 | 60 | **A**。07:20〜08:20、到着 13:00（`demo-02` サンプル）、`compliance = violation`（280 分） |
 
 ### 5.6 不変条件
 
 1. 目標休憩時間を自動で延長・短縮しない。候補がなければ `replan` を返す。
 2. `uncertain` の駐車場を確実な空きとして扱わない。
-3. 納品期限超過は警告のみで、選択・休憩時間を変えない。
+3. 納品期限超過と `compliance` 警告は警告のみで、選択・休憩時間を変えない。
 4. 同じ入力には常に同じ出力（決定論的）。
 5. バックエンドの `POST /api/plans` はクライアントの提案結果を受け取らず、入力から再計算する。
 6. ドライバー端末デモ（`/driver`）の体調・睡眠は端末内表示のみで、計画の可否判定や API 送信には使わない。眠気・体調に不安があるときは予定にかかわらず安全確保を優先する注意文を画面に残す（旧画面の体調チェックによる計画ブロックは、自動取得フローの端末デモでは使用しない）。
+7. `compliance` の警告文は `reasons` に追加せず、`compliance` と `message` で伝える（選択理由 2〜4 件の形を保つ）。
+8. 時刻は `service_date` と絶対日時で解決し、日付をまたぐ場合も `*_at` を正とする。
 
-### 5.7 オフライン実装（`mobile/src/lib/planner.ts`）との既知の差異
+### 5.7 オフライン実装（`mobile/src/lib/planner.ts`）との整合（2026-12-19）
 
-| 論点 | バックエンド | モバイル（オフライン時） |
-| --- | --- | --- |
-| 時刻形式 | `HH:MM` 2 桁固定のみ | `H:MM` も受理（1〜2 桁） |
-| 日付跨ぎの納品期限 | `arrival_abs % 1440 > deadline` で比較 | `arrivalTotal >= 1440 || arrivalTotal > deadline`（翌日以降は常に conflict） |
-| `replan` 時の `delivery_conflict` | 条件を計算して true になり得る | 常に `false`、警告理由も出さない |
-| 理由文の文言 | バックエンド文 | 独自の短い文（判定結果は同じ） |
+バックエンドとオフラインは同じ規則・同じ日本語文言・同じ絶対日時/compliance 判定を返すよう統一した（`PROBLEMS.md` P-01〜P-03 は RESOLVED）。
 
-詳細と修正方針は `../PROBLEMS.md` の P-01〜P-03。
+| 論点 | 現在の扱い（両実装で共通） |
+| --- | --- |
+| 時刻形式 | `HH:MM` 2 桁ゼロ埋めのみ受理（`7:00`・空白付き・`24:00` は拒否）。`service_date` は実在日付のみ |
+| 日付跨ぎの納品期限 | 出発日以降で出発時刻以降の最初の出現に解決し、絶対日時で `arrival > deadline` を比較 |
+| `replan` 時 | `delivery_conflict` と `arrival_deadline_at` を計算し、期限超過なら理由文も追加。`compliance` は null |
+| 理由文・代替候補・`message` | 同じ文言・同じ順序。`compliance` 警告は `reasons` に入れず `message` に追記 |
+| `compliance` | 同じ定数（240/270/30/10）・同じ status・同じ note 文言 |
+| 検証 | オンライン時はバックエンドが正。オフラインは端末内の参考計算で、食い違いを見つけたら新しい問題 ID を `PROBLEMS.md` に追加する |
+
+### 5.8 連続運転時間チェック（`compliance`）
+
+改善基準告示（貨物自動車運送事業。平成元年労働省告示第7号、令和4年厚生労働省告示第367号による改正、2024-04-01 適用）のうち、RestPilot が固定デモ区間の単一休憩から評価できる **連続運転時間** のみを参考値として判定する。一次情報・解釈・残る確認事項は [regulatory-notes.md](./regulatory-notes.md)。
+
+- 連続運転時間 = 1 回おおむね連続 10 分以上、合計 30 分以上の運転の中断をすることなく連続して運転する時間。**4 時間（240 分）を超えない**。
+- SA/PA 等に駐停車できないためやむを得ず超える場合に限り **4 時間 30 分（270 分）** まで延長できるが、**一の連続運転時間につき 1 回限り**で、あらかじめ計画の前提にできない（Q&A 3-11③、基発1223第3号）。
+- RestPilot は休憩前の運転を `first_leg_minutes = selected.minutes_from_start`、休憩後の運転を `second_leg_minutes = 300 - selected.minutes_from_start` とし、長い方を `continuous_driving_minutes` とする（途中の休憩なし前提）。
+
+| 条件 | `status` |
+| --- | --- |
+| 長い方の運転 ≤ 240 分 かつ 休憩 ≥ 30 分 | `compliant` |
+| 長い方の運転 241〜270 分 かつ 休憩 ≥ 30 分 | `exception_required`（4 時間 30 分例外は当日のやむを得ない事情が必要。計画の前提にできない） |
+| 長い方の運転 ≥ 271 分、または休憩 < 30 分 | `violation` |
+
+- 休憩の最小判定は合計 30 分以上のみを見る（1 回おおむね 10 分以上の分割は計画が単一休憩のため未評価）。
+- 実装は `backend/app/compliance.py` の `evaluate_continuous_driving`（定数 240/270/30/10）。オフラインは `planner.ts` の `evaluateContinuousDriving`。
+- 画面では `compliance.status != compliant` のとき警告カード（`/driver`・`/simulation`）や `message` 追記で知らせる。**適法性の判定ではなく**、運行管理者・ドライバーが休憩地点や運用を確認するための参考情報。
+- 未評価の項目: 拘束時間・休息期間・2 日平均/2 週間平均運転時間、複数休憩をまたぐ連続運転時間、4 時間 30 分例外の当日記録・事後確認、分割休息・2 人乗務等の特例、予期し得ない事象の除外。`docs/regulatory-notes.md` 2.4 参照。
 
 ---
 
@@ -528,7 +612,7 @@ else:
 | フィールド（DB 列） | API フィールド | 内容 |
 | --- | --- | --- |
 | `sensor_captured_at` | `captured_at` | 観測時刻（UTC ISO8601、シード実行時刻） |
-| `sensor_location` | `location_label` | 位置ラベル（例: `B地点（デモ）付近`） |
+| `sensor_location` | `location_label` | 位置ラベル（例: `海老名SA（下り・デモ）付近`） |
 | `sensor_stop_id` | `stop_id` | 停車地点 ID（A/B/C または null） |
 | `sensor_speed_kmh` | `speed_kmh` | 車速（モック） |
 | `sensor_ignition_on` | `ignition_on` | 点火状態 |
@@ -560,8 +644,8 @@ else:
 
 | ドライバー | 車両 | ナンバー | 車台番号 | 寸法・積載 | 冷凍機 | センサー位置 | 停車開始 | 検知休憩 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `demo-01` | `veh-01` 大型ウイングトラック | 品川 100 あ 12-34 | `RP2-DEMO-0001` | 8.5m / 3.4m / 10,000kg | なし | B地点（デモ）付近（`stop_id=B`、停車中） | 08:50 | B、08:50〜09:50、parking_feedback=available |
-| `demo-02` | `veh-02` 中型冷凍トラック | 静岡 200 い 56-78 | `RP2-DEMO-0002` | 6.2m / 3.1m / 4,000kg | あり | A地点（デモ）付近（`stop_id=A`、停車中、`reefer_on=true`） | 07:25 | A、07:25〜08:25、parking_feedback=available |
+| `demo-01` | `veh-01` 大型ウイングトラック | 品川 100 あ 12-34 | `RP2-DEMO-0001` | 8.5m / 3.4m / 10,000kg | なし | `海老名SA（下り・デモ）付近`（`stop_id=B`、停車中） | 08:50 | B（`海老名SA（下り・デモ）`）、08:50〜09:50、parking_feedback=available |
+| `demo-02` | `veh-02` 中型冷凍トラック | 静岡 200 い 56-78 | `RP2-DEMO-0002` | 6.2m / 3.1m / 4,000kg | あり | `港北PA（下り・デモ）付近`（`stop_id=A`、停車中、`reefer_on=true`） | 07:25 | A（`港北PA（下り・デモ）`）、07:25〜08:25、parking_feedback=available |
 
 ### 7.6 プライバシー境界（車両連携でも維持）
 
@@ -578,8 +662,8 @@ else:
 | --- | --- | --- | --- |
 | 睡眠（モック / 手入力） | 端末内 state のみ | なし | リロードで消える。サーバーに痕跡なし |
 | ヘルスデバイス接続（`b.ring G2（モック）`） | 端末内 state のみ | なし | 接続・睡眠表示はクライアント内モック。実機 API 不使用 |
-| 計画（地点・時刻・理由・車両 ID） | サーバー DB | あり | 運行データ |
-| 実績（時刻・駐車場フィードバック・記録方法） | サーバー DB | あり | 運行データ |
+| 計画（地点・運行日・絶対日時・理由・`compliance`・車両 ID） | サーバー DB | あり | 運行データ |
+| 実績（運行日・絶対日時・駐車場フィードバック・記録方法） | サーバー DB | あり | 運行データ |
 | 車両マスター・テレメトリ（モック） | サーバー DB | あり | 運行データのみ |
 | 認証 ID | リクエストヘッダー | あり | デモ用。なりすまし可能 |
 
@@ -591,7 +675,7 @@ else:
 
 ## 9. データモデル
 
-実装: `backend/app/models.py`。SQLite（`PRAGMA foreign_keys=ON`）。`Base.metadata.create_all` でテーブル作成（マイグレーションなし）。全時刻は文字列。予定時刻は `HH:MM`（ローカル時計、日付なし）、`created_at` / `captured_at` は UTC ISO8601（例 `2026-12-17T14:52:00Z`）。
+実装: `backend/app/models.py`。SQLite（`PRAGMA foreign_keys=ON`）。`Base.metadata.create_all` でテーブル作成（マイグレーションなし）。全時刻は文字列。計画・実績は運行日 `service_date`（`YYYY-MM-DD`）と絶対ローカル日時 `YYYY-MM-DDTHH:MM`（例 `2026-12-20T00:20`）を持ち、表示・後方互換用に `HH:MM` 列も残す。`created_at` / `captured_at` は UTC ISO8601（例 `2026-12-17T14:52:00Z`）。スキーマ変更に伴い、既存 DB は削除・再シードが必要（P-04）。
 
 ```
 Company 1 ─── * Driver 1 ─── 0..1 Vehicle
@@ -654,21 +738,28 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 | `company_id` | VARCHAR(64) | FK companies.id, NOT NULL, index |
 | `driver_id` | VARCHAR(64) | FK drivers.id, NOT NULL, index |
 | `vehicle_id` | VARCHAR(64) | FK vehicles.id, nullable, index |
-| `departure_time` | VARCHAR(5) | NOT NULL |
+| `service_date` | VARCHAR(10) | NOT NULL, index（運行日 `YYYY-MM-DD`） |
+| `departure_time` | VARCHAR(5) | NOT NULL（表示用 `HH:MM`） |
+| `departure_at` | VARCHAR(16) | NOT NULL（絶対ローカル日時） |
 | `selected_stop` | VARCHAR(1) | NOT NULL（`ok` の提案のみ保存可） |
-| `stop_name` | VARCHAR(100) | NOT NULL |
+| `stop_name` | VARCHAR(100) | NOT NULL（実在施設名のデモ表記） |
 | `stop_minutes_from_start` | INTEGER | NOT NULL |
 | `rest_minutes` | INTEGER | NOT NULL |
-| `rest_start_time` | VARCHAR(5) | NOT NULL |
-| `rest_end_time` | VARCHAR(5) | NOT NULL |
-| `estimated_arrival_time` | VARCHAR(5) | NOT NULL |
+| `rest_start_time` | VARCHAR(5) | NOT NULL（表示用 `HH:MM`） |
+| `rest_end_time` | VARCHAR(5) | NOT NULL（表示用 `HH:MM`） |
+| `rest_start_at` | VARCHAR(16) | NOT NULL（絶対ローカル日時） |
+| `rest_end_at` | VARCHAR(16) | NOT NULL（絶対ローカル日時） |
+| `estimated_arrival_time` | VARCHAR(5) | NOT NULL（表示用 `HH:MM`） |
+| `estimated_arrival_at` | VARCHAR(16) | NOT NULL（絶対ローカル日時） |
+| `arrival_deadline_at` | VARCHAR(16) | nullable（解決後の納品期限の絶対ローカル日時） |
 | `delay_minutes` | INTEGER | NOT NULL |
 | `delivery_conflict` | BOOLEAN | NOT NULL, default false |
+| `compliance` | JSON | nullable（`ComplianceOut` の形の参考判定。`ok` の提案保存時は設定） |
 | `reasons` | JSON | NOT NULL（日本語文の配列） |
 | `created_at` | VARCHAR(40) | NOT NULL（UTC ISO8601） |
 
 - `rest_record` リレーションは 1 対 0..1（`uselist=False`, cascade all, delete-orphan）。
-- 保存されない入力: `advance_minutes`、目標値（`rest_minutes` に保存）、駐車場入力スナップショット、`alternatives`。理由文は保存されるが、入力の完全な再現には不足する（`PROBLEMS.md` P-12）。
+- 保存されない入力: `advance_minutes`、目標値（`rest_minutes` に保存）、駐車場入力スナップショット、`alternatives`、`arrival_deadline` の元の `HH:MM`（解決後の `arrival_deadline_at` のみ保存）。理由文は保存されるが、入力の完全な再現には不足する（`PROBLEMS.md` P-12）。
 
 ### 9.5 `rest_records`（RestRecord）
 
@@ -677,8 +768,11 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 | `id` | INTEGER | PK, autoincrement |
 | `plan_id` | INTEGER | FK plans.id, NOT NULL, **UNIQUE**（1 計画 1 実績） |
 | `driver_id` | VARCHAR(64) | FK drivers.id, NOT NULL, index |
-| `actual_start_time` | VARCHAR(5) | NOT NULL |
-| `actual_end_time` | VARCHAR(5) | NOT NULL |
+| `service_date` | VARCHAR(10) | NOT NULL, index（休憩開始日の運行日） |
+| `actual_start_time` | VARCHAR(5) | NOT NULL（表示用 `HH:MM`） |
+| `actual_end_time` | VARCHAR(5) | NOT NULL（表示用 `HH:MM`） |
+| `actual_start_at` | VARCHAR(16) | NOT NULL（絶対ローカル日時） |
+| `actual_end_at` | VARCHAR(16) | NOT NULL（絶対ローカル日時） |
 | `rest_minutes` | INTEGER | NOT NULL（`end - start` を分で計算） |
 | `parking_feedback` | VARCHAR(16) | NOT NULL（available/full/unknown） |
 | `recorded_via` | VARCHAR(32) | NOT NULL, default `manual`（manual / vehicle_sensor） |
@@ -732,9 +826,9 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
   "to": "岐阜羽島IC（デモ目的地）",
   "total_free_flow_minutes": 300,
   "stops": [
-    { "id": "A", "name": "A地点（デモ）", "minutes_from_start": 20 },
-    { "id": "B", "name": "B地点（デモ）", "minutes_from_start": 50 },
-    { "id": "C", "name": "C地点（デモ）", "minutes_from_start": 85 }
+    { "id": "A", "name": "港北PA（下り・デモ）", "minutes_from_start": 20 },
+    { "id": "B", "name": "海老名SA（下り・デモ）", "minutes_from_start": 50 },
+    { "id": "C", "name": "足柄SA（下り・デモ）", "minutes_from_start": 85 }
   ]
 }
 ```
@@ -765,6 +859,7 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 
 ```json
 {
+  "service_date": "2026-12-19",
   "departure_time": "08:00",
   "rest_target_minutes": 60,
   "advance_minutes": 0,
@@ -774,21 +869,38 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 }
 ```
 
+- `service_date` は省略可能。省略時はサーバーのローカル当日（`date.today()`）が使われる。オフライン計算では端末のローカル当日。
 - レスポンス（200、`ok` の例）:
 
 ```json
 {
   "outcome": "ok",
+  "service_date": "2026-12-19",
   "selected_stop": "B",
-  "stop_name": "B地点（デモ）",
+  "stop_name": "海老名SA（下り・デモ）",
   "stop_minutes_from_start": 50,
   "rest_minutes": 60,
   "departure_time": "08:00",
+  "departure_at": "2026-12-19T08:00",
   "rest_start_time": "08:50",
   "rest_end_time": "09:50",
+  "rest_start_at": "2026-12-19T08:50",
+  "rest_end_at": "2026-12-19T09:50",
   "estimated_arrival_time": "14:00",
+  "estimated_arrival_at": "2026-12-19T14:00",
+  "arrival_deadline_at": null,
   "delay_minutes": 0,
   "delivery_conflict": false,
+  "compliance": {
+    "rule": "改善基準告示 第4条第1項第7号・第8号（連続運転時間）",
+    "max_continuous_driving_minutes": 240,
+    "exception_max_continuous_driving_minutes": 270,
+    "continuous_driving_minutes": 250,
+    "rest_minutes": 60,
+    "rest_meets_minimum": true,
+    "status": "exception_required",
+    "note": "連続運転時間が最大250分となり、4時間を超えます。SA・PA等に駐停車できない場合の4時間30分の例外は、一の連続運転時間につき1回限りで、あらかじめ計画の前提にはできません。"
+  },
   "reasons": [
     "出発から50分地点で、目標60分の休憩を取れます。",
     "B地点の駐車場は空きが確認できています。",
@@ -796,25 +908,26 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
     "C地点は目標タイミング（出発後60分以内）を過ぎるため対象外です。"
   ],
   "alternatives": [
-    { "stop_id": "A", "stop_name": "A地点（デモ）", "status": "feasible", "reason": "条件は満たしますが、より出発から時間が経つB地点を優先しました。" },
-    { "stop_id": "B", "stop_name": "B地点（デモ）", "status": "selected", "reason": "選択しました。出発から50分地点で、目標60分の休憩が取れます（駐車場は空き）。" },
-    { "stop_id": "C", "stop_name": "C地点（デモ）", "status": "infeasible", "reason": "目標タイミング（出発後60分以内）を過ぎるため対象外です。" }
+    { "stop_id": "A", "stop_name": "港北PA（下り・デモ）", "status": "feasible", "reason": "条件は満たしますが、より出発から時間が経つB地点を優先しました。" },
+    { "stop_id": "B", "stop_name": "海老名SA（下り・デモ）", "status": "selected", "reason": "選択しました。出発から50分地点で、目標60分の休憩が取れます（駐車場は空き）。" },
+    { "stop_id": "C", "stop_name": "足柄SA（下り・デモ）", "status": "infeasible", "reason": "目標タイミング（出発後60分以内）を過ぎるため対象外です。" }
   ],
-  "message": "B地点（デモ）で60分の休憩を取る計画です（休憩 08:50〜09:50、到着予定 14:00）。"
+  "message": "海老名SA（下り・デモ）で60分の休憩を取る計画です（休憩 08:50〜09:50、到着予定 14:00）。連続運転時間が4時間を超えるため、休憩地点の確認が必要です。"
 }
 ```
 
-- `replan` の場合も **200** で `outcome: "replan"`, `selected_stop: null`, `rest_start_time: null`, `rest_end_time: null`, `rest_minutes: rest_target_minutes` を返す。
-- エラー: 401（ヘッダーなし・不明）、403（配車担当者）、422（型・範囲・時刻形式・未知フィールド・必須欠落）。`rest_target_minutes` 範囲外、`departure_time` が `7:00` や `24:00` 等は 422。
+- 夜間例: `service_date=2026-12-19`、`departure_time=23:30`、`rest_target_minutes=60`、全空き、`arrival_deadline=02:00` のとき、`rest_start_at=2026-12-20T00:20`、`rest_end_at=2026-12-20T01:20`、`estimated_arrival_at=2026-12-20T05:30`、`arrival_deadline_at=2026-12-20T02:00`、`delivery_conflict=true`。表示用の `rest_start_time` 等は `00:20` のように 0 時折り返し。
+- `replan` の場合も **200** で `outcome: "replan"`, `selected_stop: null`, `stop_name: null`, `stop_minutes_from_start: null`, `rest_start_time: null`, `rest_end_time: null`, `rest_start_at: null`, `rest_end_at: null`, `compliance: null`, `rest_minutes: rest_target_minutes` を返す。納品期限の解決・`delivery_conflict`・`arrival_deadline_at` は選択の有無にかかわらず計算する。
+- エラー: 401（ヘッダーなし・不明）、403（配車担当者）、422（型・範囲・時刻形式・日付形式・未知フィールド・必須欠落）。`rest_target_minutes` 範囲外、`departure_time` が `7:00` や `24:00` 等、`service_date` が `2026-02-30` や形式違いは 422。`arrival_deadline` も `7:00`・`24:00` 等は 422。
 
 ### 10.6 `POST /api/plans`
 
 - 認証: ドライバー
 - リクエスト: `PlannerRequest` と同じ。
-- 処理: サーバーで `recommend(payload)` を再実行。
+- 処理: サーバーで `recommend(payload)` を再実行し、`service_date`・絶対日時（`*_at`）・`arrival_deadline_at`・`compliance` を含めて保存する。`service_date` 省略時はサーバーのローカル当日で解決・保存する。
   - `outcome == "replan"` → **422** `{"detail": "<提案メッセージ>"}`
   - `ok` → ドライバーの割当車両を検索し `Plan` を作成（`vehicle_id` は車両があればその ID、なければ null）。`rest_record` は null。`created_at` は UTC ISO8601。
-- レスポンス（200）: `SavedPlanOut`（`vehicle` は `VehicleSummaryOut` または null、`rest_record` は null）。保存のたびに新しい計画が作られる（べき等キーなし。同じ内容を再送すると複数計画になる）。
+- レスポンス（200）: `SavedPlanOut`（`PlannerRecommendationOut` の全フィールドに `id`・`driver_id`・`created_at`・`vehicle`・`rest_record` を加えた形。`vehicle` は `VehicleSummaryOut` または null、`rest_record` は null）。保存のたびに新しい計画が作られる（べき等キーなし。同じ内容を再送すると複数計画になる）。
 - エラー: 401 / 403 / 422。
 
 ### 10.7 `POST /api/rests`
@@ -826,27 +939,36 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 | --- | --- | --- |
 | `plan_id` | int | 必須、1 以上 |
 | `parked_confirmed` | StrictBool | 必須。`true` のみ許可（`false` は 422、`"true"` 等の非 bool も 422） |
-| `actual_start_time` | string | 必須、`HH:MM` |
-| `actual_end_time` | string | 必須、`HH:MM`、`actual_start_time` より後（同日） |
+| `service_date` | string（date）\| 省略 | 任意、`YYYY-MM-DD` の実在日付。休憩開始日の指定。省略時は計画の `service_date` と出発時刻から推定 |
+| `actual_start_time` | string | 必須、`HH:MM`（2 桁ゼロ埋め） |
+| `actual_end_time` | string | 必須、`HH:MM`（2 桁ゼロ埋め）。開始と同一時刻は 422 |
 | `parking_feedback` | string | 必須、`available` \| `full` \| `unknown` |
 | `recorded_via` | string | 任意、既定 `manual`、`manual` \| `vehicle_sensor` |
 
+- 日付・絶対日時の解決:
+  - `service_date` 指定時: 開始は `service_date` + `actual_start_time`。
+  - 省略時: まず計画の `service_date` + `actual_start_time` とし、計画出発の絶対日時より前なら翌日とする（夜間運行で翌日 0 時以降の休憩にも対応）。
+  - 開始が計画の出発時刻より前 → **422** `休憩開始は計画の出発時刻以降にしてください。`
+  - 開始が計画の到着予定時刻より後 → **422** `休憩開始が計画の到着予定時刻を過ぎています。`
+  - 終了は開始と同じ日付の `actual_end_time`。開始以前（同等以下）なら翌日とする。開始＝終了はモデル検証で **422**。
+  - 実績が 12 時間（720 分）を超える → **422** `休憩時間が長すぎます。終了時刻は開始時刻と同じ日か翌日（最大12時間）にしてください。`（12 時間ちょうどは許可）
+  - `rest_records.service_date` は解決後の開始日の日付を保存する。
 - 処理とエラー:
   1. 認証・役割 → 401 / 403
   2. 計画が存在しない → **404**
   3. 計画の `driver_id` が自分でない → **403**
   4. その計画に既に実績がある → **409**
-  5. 同じドライバーの既存実績と時間帯が重複（半開区間 `[start, end)`。端点が接するだけなら重複なし） → **409**
-  6. `RestRecord` を作成（`rest_minutes = end - start`）。`UNIQUE(plan_id)` 違反（競合時）も 409 に変換
+  5. 日時解決・検証（上記の 422）
+  6. 同じドライバーの既存実績と絶対日時の時間帯が重複（半開区間 `[actual_start_at, actual_end_at)`。端点が接するだけなら重複なし） → **409** `既存の休憩記録（{interval}）と時間帯が重複しています。`（`interval` は同一日なら `HH:MM〜HH:MM`、日付跨ぎは `M/D HH:MM〜M/D HH:MM`）
+  7. `RestRecord` を作成（`rest_minutes = end - start`、`actual_start_at` / `actual_end_at` を保存）。`UNIQUE(plan_id)` 違反（競合時）も 409 に変換
 - レスポンス（200）: 更新後の計画 `SavedPlanOut`（`rest_record` を含む）。
 - `recorded_via` はクライアント指定をそのまま保存する（センサー検知との照合はしない）。
-- 予定と異なる日時・地点の実績も受け付ける（予定との照合なし）。
-- 日付をまたぐ休憩（`actual_end_time <= actual_start_time`）は 422 で記録できない。
+- 地点の一致は検証しない（予定と異なる地点の実績も受け付ける）。日時は計画の出発〜到着予定の範囲で、12 時間以内の日付跨ぎを扱える。
 
 ### 10.8 `GET /api/me/history`
 
 - 認証: ドライバー
-- 処理: 自分の `Plan` を `created_at DESC, id DESC` で取得し、`vehicle` と `rest_record` を eager load。
+- 処理: 自分の `Plan` を `service_date DESC, departure_at DESC, id DESC`（運行日の新しい順、同じ運行日は出発日時の新しい順）で取得し、`vehicle` と `rest_record` を eager load。
 - レスポンス（200、`HistoryOut`）:
 
 ```json
@@ -856,18 +978,34 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
     {
       "id": 1,
       "driver_id": "demo-02",
+      "service_date": "2026-12-19",
       "departure_time": "07:00",
+      "departure_at": "2026-12-19T07:00",
       "selected_stop": "A",
-      "stop_name": "A地点（デモ）",
+      "stop_name": "港北PA（下り・デモ）",
       "stop_minutes_from_start": 20,
       "rest_minutes": 60,
       "rest_start_time": "07:20",
       "rest_end_time": "08:20",
+      "rest_start_at": "2026-12-19T07:20",
+      "rest_end_at": "2026-12-19T08:20",
       "estimated_arrival_time": "13:00",
+      "estimated_arrival_at": "2026-12-19T13:00",
+      "arrival_deadline_at": null,
       "delay_minutes": 0,
       "delivery_conflict": false,
+      "compliance": {
+        "rule": "改善基準告示 第4条第1項第7号・第8号（連続運転時間）",
+        "max_continuous_driving_minutes": 240,
+        "exception_max_continuous_driving_minutes": 270,
+        "continuous_driving_minutes": 280,
+        "rest_minutes": 60,
+        "rest_meets_minimum": true,
+        "status": "violation",
+        "note": "連続運転時間が最大280分となり、4時間30分を超えます。休憩地点または休憩前後の運転時間を見直してください。"
+      },
       "reasons": ["...", "..."],
-      "created_at": "2026-12-17T14:52:00Z",
+      "created_at": "2026-12-19T00:00:00Z",
       "vehicle": {
         "id": "veh-02",
         "plate_number": "静岡 200 い 56-78",
@@ -882,17 +1020,22 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
       "rest_record": {
         "id": 1,
         "plan_id": 1,
+        "service_date": "2026-12-19",
         "actual_start_time": "07:25",
         "actual_end_time": "08:25",
+        "actual_start_at": "2026-12-19T07:25",
+        "actual_end_at": "2026-12-19T08:25",
         "rest_minutes": 60,
         "parking_feedback": "available",
         "recorded_via": "vehicle_sensor",
-        "created_at": "2026-12-17T14:52:00Z"
+        "created_at": "2026-12-19T00:00:00Z"
       }
     }
   ]
 }
 ```
+
+- 夜間・日付跨ぎの実績例: `actual_start_time="23:50"`、`actual_end_time="00:50"`、計画の `service_date="2026-12-19"` の場合、`service_date="2026-12-19"`、`actual_start_at="2026-12-19T23:50"`、`actual_end_at="2026-12-20T00:50"`、`rest_minutes=60`。計画が 23:30 出発なら `actual_start_time="00:20"` も翌日扱いとなる。
 
 ### 10.9 `GET /api/me/vehicle`
 
@@ -913,7 +1056,7 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
   "telematics_source": "車載テレマティクス（モック）",
   "telemetry": {
     "captured_at": "2026-12-17T14:52:00Z",
-    "location_label": "B地点（デモ）付近",
+    "location_label": "海老名SA（下り・デモ）付近",
     "stop_id": "B",
     "speed_kmh": 0,
     "ignition_on": false,
@@ -924,7 +1067,7 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
     "parking_observation": "available",
     "rest_detected": {
       "stop_id": "B",
-      "stop_name": "B地点（デモ）",
+      "stop_name": "海老名SA（下り・デモ）",
       "start_time": "08:50",
       "end_time": "09:50",
       "parking_feedback": "available"
@@ -938,7 +1081,7 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 ### 10.10 `GET /api/fleet/overview`
 
 - 認証: 配車担当者（ドライバーは 403）
-- 処理: 自社の全ドライバー（`id` 昇順）、全車両、全計画、全実績を取得して集計。
+- 処理: 自社の全ドライバー（`id` 昇順）、全車両、全計画、全実績を取得して集計。計画は `service_date DESC, departure_at DESC, id DESC`、実績は `actual_start_at DESC, id DESC` の順に並べ、各ドライバーの先頭を最新として返す。
 - レスポンス（200、`FleetOverviewOut`）:
 
 ```json
@@ -963,29 +1106,37 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
       "rest_count": 1,
       "latest_plan": {
         "id": 1,
+        "service_date": "2026-12-19",
         "selected_stop": "A",
-        "stop_name": "A地点（デモ）",
+        "stop_name": "港北PA（下り・デモ）",
         "departure_time": "07:00",
+        "departure_at": "2026-12-19T07:00",
         "rest_start_time": "07:20",
         "rest_end_time": "08:20",
+        "rest_start_at": "2026-12-19T07:20",
+        "rest_end_at": "2026-12-19T08:20",
         "estimated_arrival_time": "13:00",
-        "created_at": "2026-12-17T14:52:00Z",
+        "estimated_arrival_at": "2026-12-19T13:00",
+        "created_at": "2026-12-19T00:00:00Z",
         "has_rest": true
       },
       "latest_rest": {
+        "service_date": "2026-12-19",
         "actual_start_time": "07:25",
         "actual_end_time": "08:25",
+        "actual_start_at": "2026-12-19T07:25",
+        "actual_end_at": "2026-12-19T08:25",
         "rest_minutes": 60,
         "parking_feedback": "available",
         "recorded_via": "vehicle_sensor",
-        "created_at": "2026-12-17T14:52:00Z"
+        "created_at": "2026-12-19T00:00:00Z"
       }
     }
   ]
 }
 ```
 
-- `latest_plan`: そのドライバーの最新計画（`created_at DESC, id DESC` の先頭）。`latest_rest`: そのドライバーの最新実績（`RestRecord.created_at DESC, id DESC` の先頭）。
+- `latest_plan`: そのドライバーの最新計画（運行日・出発日時順で先頭。保存時刻順ではない）。`latest_rest`: そのドライバーの最新実績（`actual_start_at DESC, id DESC` の先頭）。オフラインの `localFleet` も同じ順序。
 - 睡眠・体調などのフィールドは含まない。
 
 ### 10.11 共通エラー応答
@@ -996,7 +1147,7 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 | 403 | 役割不一致、他ドライバーの計画への実績記録 | `{"detail": "この操作はドライバーアカウントでのみ利用できます。"}` |
 | 404 | 計画・車両が見つからない | `{"detail": "指定された計画が見つかりません。"}` |
 | 409 | 実績の二重登録・時間帯重複 | `{"detail": "この計画にはすでに休憩が記録されています。"}` |
-| 422 | 入力検証エラー（型・範囲・時刻形式・`parked_confirmed=false`・未知フィールド） | FastAPI 標準の `detail` 配列、または日本語メッセージ |
+| 422 | 入力検証エラー（型・範囲・時刻/日付形式・`parked_confirmed=false`・未知フィールド・休憩開始が計画の出発前/到着予定後・開始＝終了・12 時間超） | FastAPI 標準の `detail` 配列、または日本語メッセージ |
 | 503 | TomTom 交通情報取得失敗（キー未設定含む） | `{"detail": "TomTom の API キーが設定されていません（環境変数 TOMTOM_API_KEY）。"}` |
 
 ---
@@ -1010,14 +1161,14 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 - **接続先**: `EXPO_PUBLIC_API_URL` → Expo の `hostUri` のホスト（localhost / 127.0.0.1 以外なら `http://<host>:8000`）→ `http://127.0.0.1:8000`。
 - **オフライン時のモック**:
   - ドライバー: `demo-01` / `demo-02`（デモ運輸）
-  - 車両: `OFFLINE_VEHICLES` に `veh-01` / `veh-02` をシードと同じ値で固定定義（`captured_at` はモジュール読み込み時刻）
-  - 計画・実績: モジュール内の配列。初期状態で `demo-02` のサンプル計画 1 件（実績つき、`recorded_via=vehicle_sensor`、`created_at` は起動 1 時間前）のみ。`demo-01` は 0 件
-  - 提案: `recommendPlan`（TS 実装）。`mockEta` は遅れを 0〜60 にクランプし `is_mock: true`
-  - 保存: `localSavePlan` / `localRecordRest`（`replan` は 422、他ドライバー計画は 403、二重・重複は 409、駐車確認 false や時刻不正は 422 を投げる）
-  - 集計: `localHistory`、`localFleet`
+  - 車両: `OFFLINE_VEHICLES` に `veh-01` / `veh-02` をシードと同じ値（`海老名SA（下り・デモ）付近` / `港北PA（下り・デモ）付近` 等）で固定定義（`captured_at` はモジュール読み込み時刻）
+  - 計画・実績: モジュール内の配列。初期状態で `demo-02` のサンプル計画 1 件（計画日はモジュール読み込み時のローカル当日、実績つき、`recorded_via=vehicle_sensor`、`created_at` は起動 1 時間前）のみ。`demo-01` は 0 件
+  - 提案: `recommendPlan`（TS 実装）。バックエンドと同じ規則・文言・絶対日時・`compliance` 判定。`service_date` 省略時は端末のローカル当日。時刻は `HH:MM` 2 桁ゼロ埋めのみ受理。`mockEta` は遅れを 0〜60 にクランプし `is_mock: true`
+  - 保存: `localSavePlan` / `localRecordRest`。`replan` は 422、他ドライバー計画は 403、二重・重複は 409。実績は `service_date` 省略時に計画の運行日・出発／到着予定から日付を推定し（計画出発より前は翌日、終了が開始以前なら翌日）、開始＝終了・計画の出発前/到着予定後・12 時間超・時刻形式不正は 422。重複は絶対日時の半開区間 `[actual_start_at, actual_end_at)` で判定
+  - 集計: `localHistory`（`service_date DESC, departure_at DESC, id DESC`）、`localFleet`（計画は同じ順、実績は `actual_start_at DESC, id DESC`）
 - **永続化なし**: メモリのみ。ページ再読み込み・アプリ再起動で消える。`demo-02` のサンプルは再び初期状態に戻る。
 - **復帰**: 次のリクエストが成功すると `mode = api` に戻る（画面右上のバッジが更新される）。オフライン中に保存した計画はサーバーへ同期されない。
-- **運行シミュレーション**: クライアント内計算のみで API を使わないため、オンライン／オフラインで挙動は変わらない（接続バッジのみ `mode` に従う）。
+- **運行シミュレーション**: クライアント内計算のみで API を使わないため、オンライン／オフラインで挙動は変わらない（接続バッジのみ `mode` に従う）。ルート最適化は端末のローカル当日を `service_date` として `recommendPlan` を呼ぶ。
 
 ---
 
@@ -1053,7 +1204,7 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 ### 12.4 対応環境・制約
 
 - バックエンド: Python 3.11 以上想定（検証環境 3.11.9）。依存: `fastapi==0.168.1`, `uvicorn==0.58.0`, `SQLAlchemy==2.1.10`, `pydantic==2.14.4`, `httpx==0.29.0`, `pytest==9.2.0`。
-- モバイル: Node.js 24 系 / npm 11 系で検証。Expo SDK 58（`expo ~58.1.4`）、React 19.3.0、React Native 0.88.2、react-native-web 0.21.4、react-native-svg 15.16.0、TypeScript 6.0.3。Lint は eslint ^9.0.0 / eslint-config-expo ~58.0.4（`mobile/eslint.config.js`、`npm.cmd run lint`）。
+- モバイル: Node.js 24 系 / npm 11 系で検証。Expo SDK 58（`expo ~58.1.4`）、React 19.3.0、React Native 0.88.2、react-native-web 0.21.4、react-native-svg 15.16.0、TypeScript 6.0.3。Lint は eslint ^9.0.0 / eslint-config-expo ~58.0.4（`mobile/eslint.config.js`、`npx eslint src`。`expo lint` ラッパーはハングするため直接実行）。
 - Android 実機は Expo Go 想定（ネイティブ健康データ連携は未実装・開発ビルドが必要）。
 - ドライバー端末デモの実装: `mobile/src/app/driver.tsx`、`mobile/src/components/DeviceFrame.tsx`、`mobile/src/components/DriverApp.tsx`、`mobile/src/lib/driverDemo.ts`（モック配車・健康デバイス、testID 一覧は `docs/how-to-use.md`）。旧 `VehicleCard.tsx` は残存（新端末デモでは未使用）。
 - Google Chrome で Web 版の動作・スクリーンショット確認を実施。
@@ -1062,38 +1213,39 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 
 - アプリ起動時（`create_app`）に `init_database`（`create_all`）と `ensure_base_identities` を実行。企業 `demo-company`、ドライバー 2 名、車両 2 台が無ければ作成（計画は作らない）。
 - `python -m app.seed` は `ensure_base_identities` に加え、`demo-02` の計画が 0 件のときだけサンプル計画 + 実績を 1 件作成（冪等）。出力例: `シード完了（サンプル計画を追加しました）: 企業=1 ドライバー=2 計画=1 休憩記録=1`。
-- スキーマ変更時のマイグレーションは無い。古い DB は削除して再シードする。
+- サンプル計画はシード実行日のローカル当日を `service_date` とし、07:00 出発・目標 60 分・A 空きあり / B 不確実 / C 満車で A（`港北PA（下り・デモ）`）を選択。休憩 07:20〜08:20、到着 13:00、`compliance` は連続運転 280 分で `violation`。実績は同日 07:25〜08:25・60 分・`vehicle_sensor`。車両のセンサー位置は `海老名SA（下り・デモ）付近` / `港北PA（下り・デモ）付近`。
+- スキーマ変更時のマイグレーションは無い。古い DB は削除して再シードする。2026-12-19 の `service_date`・絶対日時・`compliance` 列追加に伴い、既存の `backend/restpilot.db` は削除・再シードが必要（P-04）。
 
 ---
 
-## 13. 検証方法と受入確認（2026-12-18 時点）
+## 13. 検証方法と受入確認（2026-12-19 時点）
 
 | チェック | コマンド | 結果 |
 | --- | --- | --- |
-| バックエンドテスト | `backend/` で `..\.venv\Scripts\python.exe -m pytest -q` | **102 passed**（test_api 66 / test_planner 12 / test_traffic 24）、1 warning（Starlette/httpx の非推奨警告） |
-| モバイル Lint | `mobile/` で `npm.cmd run lint` | 通過（エラー・警告なし） |
+| バックエンドテスト | `backend/` で `..\.venv\Scripts\python.exe -m pytest -q` | **126 passed**（test_api 77 / test_compliance 11 / test_planner 14 / test_traffic 24）、1 warning（Starlette/httpx の非推奨警告） |
+| モバイル Lint | `mobile/` で `npx eslint src`（`expo lint` ラッパーはハングするため直接実行） | 通過（終了コード 0、出力なし） |
 | モバイル型チェック | `mobile/` で `npm.cmd run typecheck` | 通過 |
-| モバイルテスト | `mobile/` で `npm.cmd test` | **29 passed**（planner 7 + simulation 12 + offline 3 + driverDemo 5 + driverJourney 2） |
+| モバイルテスト | `mobile/` で `npm.cmd test` | **37 passed**（planner 13 + simulation 12 + offline 5 + driverDemo 5 + driverJourney 2） |
 | Web ビルド | `mobile/` で `npm.cmd run export:web` | 成功（`mobile/dist/`） |
-| 実ブラウザ確認 | ローカル API + 静的配信で Playwright（Chrome、リポジトリ外の一時スクリプト） | 画面遷移・提案・保存・実績記録・replan・配車ダッシュボード、運行シミュレーション（再生で時計が進む、CO2 高値警告、温度低下警告、到着、ホーム/配車からの遷移、モバイル幅での横スクロールなし）を確認。ルート最適化（初期 A → B空きありで計算 → 計算中オーバーレイ → 最適化しました → Bルート・07:50〜08:50 → 渋滞+11分で Aへ → 目標90分・C空きありで Cルート・08:25〜09:55・13:30着 → 候補なしで replan 警告・前回Cルート保持、モバイル幅）も確認。コンソールエラー 0 |
-| 静的デモ（HTTPS 模擬） | 自己署名 HTTPS で `mobile/dist/` を配信し Playwright（一時スクリプト `verify-static-https.cjs`） | `OFFLINE_ONLY` 動作: API リクエスト 0（`:8000`・`/health` なし）、バッジ「オフライン」、`/`・`/simulation`・`/driver?id=demo-01`・`/fleet` の直リンクが 200、コンソールエラー 0。`mobile/dist/_redirects` に SPA フォールバックを確認 |
-| ドライバー端末デモ（静的 HTTPS 配信） | 自己署名 HTTPS で `mobile/dist/` を配信し Playwright（一時スクリプト `verify-gifu-demo.cjs`） | 59 チェック全合格: ホーム入口 2 件のみ（旧 driver-01/02・simulation カードなし）、`/driver` の端末枠・乗務開始→ヘルス接続（`b.ring G2（モック）`）→配車自動取得（RP-204・東京/岐阜羽島IC（デモ）・08:00・15:00・品川 100 あ 12-34・法定休憩 60 分デモ値/要確認）→自動最適化（`最適化しました`・B地点 08:50〜09:50・到着 14:00）・`DriverRestMap` の港北PA/海老名SA/足柄SA表示と走行デモ、手動編集（遅れ+11分で A 08:20〜09:20・14:11・閾値49）、`計算中…`オーバーレイ、replan で前回有効提案保持、自動設定リセットで B に復帰、計画確定→記録タブでセンサー検知（PブレーキON・空きあり）→ワンタップ記録（実績 08:50〜09:50・`vehicle_sensor`）、手入力フォームは折りたたみ、履歴反映、同一 SPA セッションで `/fleet` が記録済み計画・実績を反映し健康データ非表示、`/simulation` のルート最適化継続、モバイル幅 390px で横溢れなし、API リクエスト 0、コンソールエラー 0 |
-| ドキュメント | PDF 12 ページ（v2.3、2026-12-18 時点。入口 2 つ・ドライバー端末デモ・モバイル 27 テストを反映。岐阜羽島ICルート・DriverRestMap は未反映の前版）、Excel 6 シート（Excel で再計算、数式エラー 0）、Cloudflare Pages / Worker 手順（`docs/deploy-cloudflare-pages.md`） | 確認済み |
+| 実ブラウザ確認（前回 2026-12-18、今回の変更後は未再実施） | ローカル API + 静的配信で Playwright（Chrome、リポジトリ外の一時スクリプト） | 画面遷移・提案・保存・実績記録・replan・配車ダッシュボード、運行シミュレーション（再生で時計が進む、CO2 高値警告、温度低下警告、到着、ホーム/配車からの遷移、モバイル幅での横スクロールなし）を確認。ルート最適化（初期 A → B空きありで計算 → 計算中オーバーレイ → 最適化しました → Bルート・07:50〜08:50 → 渋滞+11分で Aへ → 目標90分・C空きありで Cルート・08:25〜09:55・13:30着 → 候補なしで replan 警告・前回Cルート保持、モバイル幅）も確認。コンソールエラー 0 |
+| 静的デモ（HTTPS 模擬、前回 2026-12-18） | 自己署名 HTTPS で `mobile/dist/` を配信し Playwright（一時スクリプト `verify-static-https.cjs`） | `OFFLINE_ONLY` 動作: API リクエスト 0（`:8000`・`/health` なし）、バッジ「オフライン」、`/`・`/simulation`・`/driver?id=demo-01`・`/fleet` の直リンクが 200、コンソールエラー 0。`mobile/dist/_redirects` に SPA フォールバックを確認 |
+| ドライバー端末デモ（静的 HTTPS 配信、前回 2026-12-18） | 自己署名 HTTPS で `mobile/dist/` を配信し Playwright（一時スクリプト `verify-gifu-demo.cjs`） | 59 チェック全合格: ホーム入口 2 件のみ（旧 driver-01/02・simulation カードなし）、`/driver` の端末枠・乗務開始→ヘルス接続（`b.ring G2（モック）`）→配車自動取得（RP-204・東京/岐阜羽島IC（デモ）・08:00・15:00・品川 100 あ 12-34・法定休憩 60 分デモ値/要確認）→自動最適化（`最適化しました`・B地点 08:50〜09:50・到着 14:00）・`DriverRestMap` の港北PA/海老名SA/足柄SA表示と走行デモ、手動編集（遅れ+11分で A 08:20〜09:20・14:11・閾値49）、`計算中…`オーバーレイ、replan で前回有効提案保持、自動設定リセットで B に復帰、計画確定→記録タブでセンサー検知（PブレーキON・空きあり）→ワンタップ記録（実績 08:50〜09:50・`vehicle_sensor`）、手入力フォームは折りたたみ、履歴反映、同一 SPA セッションで `/fleet` が記録済み計画・実績を反映し健康データ非表示、`/simulation` のルート最適化継続、モバイル幅 390px で横溢れなし、API リクエスト 0、コンソールエラー 0 |
+| ドキュメント | PDF 12 ページ（v2.3、2026-12-18 時点。入口 2 つ・ドライバー端末デモ・モバイル 27 テストを反映。岐阜羽島ICルート・DriverRestMap は未反映の前版）、Excel 6 シート（Excel で再計算、数式エラー 0）、Cloudflare Pages / Worker 手順（`docs/deploy-cloudflare-pages.md`）、調査ノート `docs/regulatory-notes.md`（2026-12-19） | 確認済み（PDF は前版のまま） |
 
 テスト被覆の概要:
 
 - 認証・権限（401/403）、CORS、プロバイダー選択と fail closed（503）、モック ETA のクランプ・422
-- 提案ロジック（境界値、空き不明、満車、早め+遅れ、納期超過、日付跨ぎ、決定性、ルート）
-- 計画保存（再計算、replan 拒否、遅れ・納期フラグ、車両紐付け）、履歴の並び順、未知フィールド拒否
-- 実績記録（正常系、分計算、駐車確認、`recorded_via`、404/403/409、時間帯重複の半開区間、同一ドライバーのみ重複判定、他ドライバー計画）
+- 提案ロジック（境界値、空き不明、満車、早め+遅れ、納期超過、日付跨ぎ、夜間・翌日納品期限・年跨ぎ、決定性、ルート、実在施設名）
+- 連続運転時間チェック（test_compliance 11 件: 定数 240/270/30、240/241/270/271 分の境界、休憩 29/30 分、compliant/exception_required/violation の note、負数拒否）
+- 計画保存（再計算、replan 拒否、遅れ・納期フラグ、`service_date`・絶対日時・`compliance` 保存、車両紐付け）、履歴の並び順（運行日・出発日時順）、未知フィールド拒否
+- 実績記録（正常系、分計算、駐車確認、`recorded_via`、404/403/409、日付跨ぎ・翌日開始・開始＝終了・12 時間超・計画の出発前/到着予定後、絶対日時の時間帯重複（半開区間・翌日にまたがる重複）、同一ドライバーのみ重複判定、他ドライバー計画）
 - 車両取得（車台情報・テレメトリ・認証・役割・404）
-- 配車概要（集計、健康データ非含有、空状態、シードサンプル反映）、シードの冪等性
-- モバイル planner（7 件）: 標準 B 選択、B 不確実で A、候補なし、早め+遅れ replan、納期超過警告、日付跨ぎ、モック ETA
-- モバイル offline（3 件）: オフラインストアの計画保存・実績記録と不変性、実績記録の駐車確認・所有者・重複検査、オフライン配車概要の集計（シード計画＋新規計画・実績）
+- 配車概要（集計、健康データ非含有、空状態、シードサンプル反映、最新計画・最新実績の並び順）、シードの冪等性
+- モバイル planner（13 件）: 標準 B 選択（絶対日時・`compliance=exception_required`）、B 不確実で A（`violation`）、候補なし、早め+遅れ replan、納期超過警告、C・90 分で `compliant`、30 分未満休憩の `violation`、連続運転境界（240/241/270/271・休憩 29/30）、時計の 0 時折り返し・`HH:MM` 厳格検証、夜間納品期限の翌日解決、運行日の妥当性・年跨ぎ、表示ヘルパー（翌日のみ日付付き）、モック ETA
+- モバイル offline（5 件）: オフラインストアの計画保存・実績記録と不変性、実績記録の駐車確認・所有者・重複検査、夜間計画の翌日推定・絶対日時重複・履歴/配車の並び順、日付・時刻順・計画範囲・形式の検証と明示日付、オフライン配車概要の集計（シード計画＋新規計画・実績）
 - モバイル simulation（12 件）: 07:00 出発〜13:00 到着・休憩中の走行進捗停止、休憩後の進捗再開、荷室温度の最適/高値/冷却、CO2 上昇・換気警告・窓開けでの低下、フェーズとイベントの順序、ルート補間と部分パス、初期条件で A 選定・既定タイムライン維持、B空きありで B 選定・B地点で停車、渋滞+11分で閾値49・B対象外・A選定・到着13:11、駐車場なし/時間不足で replan、目標90分・C空きありで C 選定（08:25〜09:55・13:30着・イベント10件）、目標90分・渋滞+11分で C 対象外・B 選定（09:59 C通過・11:01着）
-
 - モバイル driverDemo（5 件）: モック配車の初期条件で出発 08:00・固定 60 分、自動最適化で B地点 08:50〜09:50・到着 14:00（期限内）、渋滞+11分で A地点へ変更、駐車場未確認なら replan（不安全な地点を選ばない）、リクエスト比較・保存計画と提案の一致判定
-- テストされていない範囲（手動確認・将来の課題）: オフラインモードの自動テスト、UI コンポーネントテスト、E2E の自動テスト（リポジトリ外の Playwright スクリプトで手動実施）、実機 Android、TomTom 実 API、実配車システム API・Health Connect 接続。運行シミュレーションは計算ロジックのみ自動テストされ、画面表示・アニメーションは自動テストされていない。
+- テストされていない範囲（手動確認・将来の課題）: UI コンポーネントテスト、E2E の自動テスト（リポジトリ外の Playwright スクリプトで手動実施）、実機 Android、TomTom 実 API、実配車システム API・Health Connect 接続。運行シミュレーションは計算ロジックのみ自動テストされ、画面表示・アニメーションは自動テストされていない。夜間・日付跨ぎと `compliance` 表示の画面確認は今回の自動テスト範囲外（ロジックは API・planner・offline テストで確認）。
 
 ---
 
@@ -1101,23 +1253,25 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 
 詳細は [`../PROBLEMS.md`](../PROBLEMS.md) を参照。仕様上重要なもの:
 
-- **P-01〜P-03**: バックエンドとオフラインの planner の差異（日付跨ぎ納期判定、`H:MM` 許容、replan 時の `delivery_conflict`）。
-- **P-04**: DB マイグレーションなし（スキーマ変更時は DB 削除が必要）。
+- **P-01〜P-03（RESOLVED）**: バックエンドとオフラインの planner の差異（日付跨ぎ納期判定、`H:MM` 許容、replan 時の `delivery_conflict`）は 2026-12-19 に統一。
+- **P-04**: DB マイグレーションなし（スキーマ変更時は DB 削除が必要）。2026-12-19 の列追加後、既存 DB は再シードが必要。
 - **P-05**: 認証ヘッダーがなりすまし可能、CORS 既定 `*`、公開不可。
 - **P-06**: 休憩検知の判定ロジックは未実装で、`rest_detected` はシード固定値。
 - **P-07**: `recorded_via` はクライアント申告値で、センサー検知との照合なし。
-- **P-08**: 予定日・旅行日を持たず、履歴は保存時刻順。日付をまたぐ休憩は記録不可。
+- **P-08（RESOLVED）**: 予定日・旅行日を持たず、履歴は保存時刻順。日付をまたぐ休憩は記録不可 → `service_date`・絶対日時・翌日/日付跨ぎ対応・運行日順に変更。
 - **P-09**: オフラインはメモリのみで永続化なし・再同期なし。
 - **P-10**: TomTom は 1 回の ETA 取得で 2 リクエスト消費（無料枠に注意）。
-- **P-11**: テストギャップ（オフライン・UI・E2E 自動テストなし）。
-- **P-12**: 計画に保存していない入力（早め設定・駐車場入力スナップショット）があり、監査目的では再現性が弱い。
+- **P-11**: テストギャップ（UI・E2E 自動テストなし、夜間・`compliance` の画面確認は手動未実施）。バックエンド 126 件・モバイル 37 件。
+- **P-12**: 計画に保存していない入力（早め設定・駐車場入力スナップショット、元の納品期限 `HH:MM`）があり、監査目的では再現性が弱い。
 - **P-13**: `.env` は自動読込されず、環境変数は OS / PowerShell で設定する必要がある。
 - **P-14**: 作成 API が HTTP 200 を返す（201 ではない）。モック ETA のシナリオ遅れは 0〜60 に黙ってクランプされ、クエリに範囲制約がない。
 - **P-15**: 車両割当は 1 ドライバー : 1 車両の固定で、割当変更 API・交代履歴がない。
 - **P-16**: `POST /api/plans` にべき等性がなく、再送すると計画が重複作成される。
-- **P-17**: 料金・規約・法規・外部 API・KPI の前提は一次情報で未確認（`restpilot-v2-research.xlsx`、`restpilot-v2-spec-proposal-poc.pdf` 参照）。
+- **P-17（要確認・一部確認済み）**: 改善基準告示の連続運転時間（4 時間・例外 4 時間 30 分・休憩 30 分以上）は一次情報で確認し `compliance` に反映したが、評価は固定区間の単一休憩のみで適法性判定ではない。料金・規約・その他の法規・外部 API・KPI の前提は未確認。労働・運行の専門家レビュー待ち（`docs/regulatory-notes.md` 6 章）。
 - **P-18**: 運行シミュレーションの地図・荷室温度・CO2、ルート最適化の条件（渋滞遅れ・駐車場の空き状況）は合成値・手動切替で、実テレマティクス・冷凍車温度管理基準・車内 CO2 基準・リアルタイム交通/駐車場情報には基づかない。
-- **P-20**: ドライバー端末デモ（`/driver`）の配車情報・ヘルスデバイス接続・法定休憩 60 分はクライアント内の固定モック／デモ値。実配車システム API・Health Connect・実法令の解釈には接続していない（要確認）。
+- **P-20**: ドライバー端末デモ（`/driver`）の配車情報・ヘルスデバイス接続・法定休憩 60 分はクライアント内の固定モック／デモ値。実配車システム API・Health Connect・実法令の解釈には接続していない（要確認）。B・60 分が `exception_required` になる旨は画面の注意文に反映済み。
+- **P-21（要確認）**: 国交省「過労運転防止選定機器」（旧称・通称「認定機器」）の要件と補助金（R8 補助制度は申請受付終了）を確認したが、RestPilot は選定機器ではなく、機能を選定要件へ寄せるかは事業判断待ち。詳細は `docs/regulatory-notes.md` 3〜4 章。
+- **P-22（要確認）**: タクシー（一般乗用旅客自動車運送事業）の仮眠直後事故（京王自動車 テーマ 2609-07 等）はトラックの休憩計画と切り分け。ドライバーインタビューとケース整理が必要（`docs/regulatory-notes.md` 5 章）。
 
 ---
 
@@ -1143,3 +1297,4 @@ Company 1 ─── * Driver 1 ─── 0..1 Vehicle
 | 2026-12-18 | 2.2 | ルートマップ内にルート最適化パネルを追加（合成条件: 渋滞遅れ・目標休憩時間・A/B/C 駐車場空き状況、`計算中…`→`最適化しました`→ルート・タイムライン更新、replan 時は前回ルート保持）。`buildSimulationTimeline` を任意の休憩地点・分数・遅れに対応させ、`optimizeSimulationRoute` が `planner.ts` の `recommendPlan` を再利用。simulation テスト 6 件追加（モバイル計 19 件） |
 | 2026-12-18 | 2.3 | 仲間内向けの静的デモ公開に対応。`mobile/public/_redirects` による SPA フォールバック、`https` 配信かつ `EXPO_PUBLIC_API_URL` 未設定時の `OFFLINE_ONLY`（API リクエストなし・端末内モックのみ）、Cloudflare Pages 手順 `docs/deploy-cloudflare-pages.md` を追加。HTTPS 模擬環境で API リクエスト 0・直リンク 200・コンソールエラー 0 を確認 |
 | 2026-12-18 | 2.4 | ホームを入口 2 つ（ドライバーが見る画面 / 運行管理者が見る画面）に整理し、ドライバー 01/02・シミュレーションのカードを削除。`/driver` を `DeviceFrame` + `DriverApp` の単一端末モックに刷新し、乗務開始→ヘルスデバイス（モック）接続→配車システム（モック）からの自動取得→自動最適化（B地点 08:50〜09:50・到着 14:00）→計画確定→記録タブ（車両センサー ワンタップ / 折りたたみ手入力）→履歴の流れを実装。条件の手動編集は折りたたみ。`/fleet` の見出しを運行管理ダッシュボードに変更し、オフライン時は同一 SPA セッション内のドライバー操作を反映。`offline` テスト 3 件・`driverDemo` テスト 5 件追加（モバイル計 27 件）、P-20 追加。あわせて PR #1〜#5 の UI 刷新・モジュール分割・Cloudflare Pages 設定を統合 |
+| 2026-12-19 | 2.5 | 夜間・日付跨ぎ対応（`service_date` ＋絶対ローカル日時、翌日納品期限の解決と `（翌日）` ラベル、休憩実績の日付推定・日付跨ぎ・12 時間上限・絶対日時重複、履歴/配車の運行日順）。改善基準告示（令和4年厚生労働省告示第367号）の一次情報を確認し、連続運転時間の参考判定 `compliance`（240/270/30 分、`compliant` / `exception_required` / `violation`）と警告を API・`/driver`・`/simulation` に追加（選択ルールは不変、`reasons` には混ぜない）。停車候補名を実在施設名（港北PA・海老名SA・足柄SA）に統一。`docs/regulatory-notes.md` 追加、P-01〜P-03・P-08 を RESOLVED、P-17 更新、P-21（過労運転防止選定機器・補助金）・P-22（タクシー仮眠直後問題の分離）追加。バックエンドテスト 126 件（test_compliance 11 件含む）・モバイル 37 件（planner 13・offline 5） |

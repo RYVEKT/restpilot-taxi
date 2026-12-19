@@ -176,15 +176,31 @@ def test_delivery_conflict_sets_flag_and_keeps_selection() -> None:
 def test_clock_math_wraps_past_midnight() -> None:
     rec = run(departure_time="23:30")
 
+    assert rec["service_date"] == "2026-12-19"
+    assert rec["departure_at"] == "2026-12-19T23:30"
     assert rec["selected_stop"] == "B"
     assert rec["rest_start_time"] == "00:20"
     assert rec["rest_end_time"] == "01:20"
+    assert rec["rest_start_at"] == "2026-12-20T00:20"
+    assert rec["rest_end_at"] == "2026-12-20T01:20"
     assert rec["estimated_arrival_time"] == "05:30"
+    assert rec["estimated_arrival_at"] == "2026-12-20T05:30"
     assert rec["delivery_conflict"] is False
 
-    # Deadline is compared as same-day minute-of-day.
-    assert run(departure_time="23:30", arrival_deadline="02:00")["delivery_conflict"] is True
-    assert run(departure_time="23:30", arrival_deadline="05:30")["delivery_conflict"] is False
+    # A deadline earlier than departure is resolved to the next day.
+    conflict = run(departure_time="23:30", arrival_deadline="02:00")
+    assert conflict["arrival_deadline_at"] == "2026-12-20T02:00"
+    assert conflict["delivery_conflict"] is True
+
+    on_time = run(departure_time="23:30", arrival_deadline="05:30")
+    assert on_time["arrival_deadline_at"] == "2026-12-20T05:30"
+    assert on_time["delivery_conflict"] is False
+
+    # 18:00 departure + 1:00 deadline -> next day 01:00; arrival 00:00 is on time.
+    evening = run(departure_time="18:00", arrival_deadline="01:00")
+    assert evening["estimated_arrival_at"] == "2026-12-20T00:00"
+    assert evening["arrival_deadline_at"] == "2026-12-20T01:00"
+    assert evening["delivery_conflict"] is False
 
     # 22:30 + 30 delay, threshold = 30 -> A; arrival = 22:30 + 140 + 30 + 60 = 26:20 -> 05:00.
     delayed = run(departure_time="22:30", traffic_delay_minutes=30)
@@ -192,6 +208,57 @@ def test_clock_math_wraps_past_midnight() -> None:
     assert delayed["rest_start_time"] == "22:50"
     assert delayed["rest_end_time"] == "23:50"
     assert delayed["estimated_arrival_time"] == "05:00"
+    assert delayed["rest_start_at"] == "2026-12-19T22:50"
+    assert delayed["rest_end_at"] == "2026-12-19T23:50"
+    assert delayed["estimated_arrival_at"] == "2026-12-20T05:00"
+
+
+def test_service_date_rolls_over_year_boundary() -> None:
+    rec = run(service_date="2026-12-31", departure_time="23:30")
+
+    assert rec["service_date"] == "2026-12-31"
+    assert rec["departure_at"] == "2026-12-31T23:30"
+    assert rec["rest_start_at"] == "2027-01-01T00:20"
+    assert rec["rest_end_at"] == "2027-01-01T01:20"
+    assert rec["estimated_arrival_at"] == "2027-01-01T05:30"
+
+
+def test_compliance_block_flags_selected_stop() -> None:
+    # Default all-available: B (50 min in) -> 250 min after the rest.
+    default = run()
+    assert default["compliance"]["status"] == "exception_required"
+    assert default["compliance"]["continuous_driving_minutes"] == 250
+    assert default["compliance"]["rest_minutes"] == 60
+    assert default["compliance"]["rest_meets_minimum"] is True
+    assert default["compliance"]["max_continuous_driving_minutes"] == 240
+    assert default["compliance"]["exception_max_continuous_driving_minutes"] == 270
+    assert "4時間" in default["compliance"]["note"]
+    assert "4時間" in default["message"]
+
+    # C (85 min in) -> 215 min after the rest, compliant.
+    c_selected = run(rest_target_minutes=90)
+    assert c_selected["selected_stop"] == "C"
+    assert c_selected["compliance"]["status"] == "compliant"
+    assert c_selected["compliance"]["continuous_driving_minutes"] == 215
+    assert "4時間" not in c_selected["message"]
+
+    # A (20 min in) -> 280 min after the rest, over the 4h30 exception.
+    a_selected = run(parking={"A": "available", "B": "uncertain", "C": "full"})
+    assert a_selected["selected_stop"] == "A"
+    assert a_selected["compliance"]["status"] == "violation"
+    assert a_selected["compliance"]["continuous_driving_minutes"] == 280
+
+    # 20-minute rest is below the 30-minute minimum.
+    short_rest = run(rest_target_minutes=20)
+    assert short_rest["selected_stop"] == "A"
+    assert short_rest["compliance"]["rest_minutes"] == 20
+    assert short_rest["compliance"]["rest_meets_minimum"] is False
+    assert short_rest["compliance"]["status"] == "violation"
+
+    # Replan has no selected rest and therefore no compliance verdict.
+    replan = run(advance_minutes=30, traffic_delay_minutes=11)
+    assert replan["outcome"] == "replan"
+    assert replan["compliance"] is None
 
 
 def test_rest_target_is_never_shortened_or_extended() -> None:

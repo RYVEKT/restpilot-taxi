@@ -33,7 +33,7 @@ import {
 } from '@/lib/driverDemo';
 import { errorMessage } from '@/lib/errors';
 import { feedbackLabel, formatDuration, formatTimestamp } from '@/lib/format';
-import { recommendPlan } from '@/lib/planner';
+import { formatAbsoluteShort, formatClockRange, formatRestWindow, recommendPlan } from '@/lib/planner';
 import { colors, fontSize, monoFont, radius } from '@/lib/theme';
 import type {
   HistoryResponse,
@@ -642,6 +642,8 @@ export function DriverApp() {
               <Text style={styles.routeNote}>{DEMO_ASSIGNMENT.routeNote}</Text>
               <Text style={styles.disclaimerInline}>
                 法定休憩 60分はデモ用の固定値です。実際の適用時間は法令・会社の規定に基づき要確認です。
+                基本ケース（B地点・60分休憩）は休憩後の連続運転が250分となり4時間を超えるため例外扱いです。
+                C地点（目標90分）を選ぶと連続運転は215分で4時間以内になります。
               </Text>
             </Card>
 
@@ -678,8 +680,15 @@ export function DriverApp() {
                     </Text>
                   </View>
                   <Text style={styles.optSummary}>
-                    {activeRec.stop_name} ・ 休憩 {activeRec.rest_start_time}〜{activeRec.rest_end_time} ・
-                    到着予定 {activeRec.estimated_arrival_time}
+                    {activeRec.stop_name} ・ 休憩{' '}
+                    {formatRestWindow(
+                      activeRec.service_date,
+                      activeRec.rest_start_at,
+                      activeRec.rest_end_at,
+                      activeRec.rest_start_time,
+                      activeRec.rest_end_time,
+                    )}{' '}
+                    ・ 到着予定 {formatAbsoluteShort(activeRec.service_date, activeRec.estimated_arrival_at)}
                   </Text>
                   <Text style={styles.optFormula}>
                     目標{activeRequest.rest_target_minutes}分 − 早め{activeRequest.advance_minutes}分 −
@@ -721,7 +730,14 @@ export function DriverApp() {
                   ))}
                   <Text style={styles.optFormula}>
                     表示中のルートは前回の有効な提案（{activeRec.stop_name}・
-                    {activeRec.rest_start_time}〜{activeRec.rest_end_time}）です。
+                    {formatRestWindow(
+                      activeRec.service_date,
+                      activeRec.rest_start_at,
+                      activeRec.rest_end_at,
+                      activeRec.rest_start_time,
+                      activeRec.rest_end_time,
+                    )}
+                    ）です。
                   </Text>
                 </>
               )}
@@ -752,19 +768,27 @@ export function DriverApp() {
                   <Text style={styles.timeLabel}>休憩</Text>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.timeValue}>
-                      {activeRec.rest_start_time} 〜 {activeRec.rest_end_time}
+                      {formatRestWindow(
+                        activeRec.service_date,
+                        activeRec.rest_start_at,
+                        activeRec.rest_end_at,
+                        activeRec.rest_start_time,
+                        activeRec.rest_end_time,
+                      )}
                     </Text>
                     <Text style={styles.timeSub}>{activeRec.rest_minutes}分</Text>
                   </View>
                 </View>
                 <View style={styles.timeRow}>
                   <Text style={styles.timeLabel}>到着予定</Text>
-                  <Text style={styles.timeValue}>{activeRec.estimated_arrival_time}</Text>
+                  <Text style={styles.timeValue}>
+                    {formatAbsoluteShort(activeRec.service_date, activeRec.estimated_arrival_at)}
+                  </Text>
                 </View>
                 <View style={[styles.timeRow, { borderBottomWidth: 0 }]}>
                   <Text style={styles.timeLabel}>出発</Text>
                   <Text style={styles.timeValue}>
-                    {activeRec.departure_time}
+                    {formatAbsoluteShort(activeRec.service_date, activeRec.departure_at)}
                     {activeRec.delay_minutes > 0
                       ? ` ・ 渋滞遅れ +${activeRec.delay_minutes}分`
                       : ''}
@@ -778,6 +802,17 @@ export function DriverApp() {
                   <Text style={styles.warnText}>
                     休憩時間は削らず、出発時刻の見直しを検討してください。
                   </Text>
+                </Card>
+              ) : null}
+
+              {activeRec.compliance && activeRec.compliance.status !== 'compliant' ? (
+                <Card tone="warn" style={{ marginTop: 12 }}>
+                  <Text style={styles.warnTitle}>
+                    {activeRec.compliance.status === 'exception_required'
+                      ? '連続運転時間が4時間を超えます（例外扱い）'
+                      : '連続運転時間が改善基準告示の上限を超えます'}
+                  </Text>
+                  <Text style={styles.warnText}>{activeRec.compliance.note}</Text>
                 </Card>
               ) : null}
 
@@ -799,7 +834,14 @@ export function DriverApp() {
                   <Badge label="計画を確定しました" tone="accent" />
                   <Text style={styles.savedText}>
                     {activeRec.stop_name} ・ {activeRec.rest_minutes}分（
-                    {activeRec.rest_start_time}〜{activeRec.rest_end_time}）
+                    {formatRestWindow(
+                      activeRec.service_date,
+                      activeRec.rest_start_at,
+                      activeRec.rest_end_at,
+                      activeRec.rest_start_time,
+                      activeRec.rest_end_time,
+                    )}
+                    ）
                   </Text>
                   <Btn
                     testID="go-record-button"
@@ -999,9 +1041,13 @@ export function DriverApp() {
                       {recordPlan.stop_name} ・ {recordPlan.rest_minutes}分
                     </Text>
                     <Text style={styles.successText}>
-                      実績 {recordPlan.rest_record.actual_start_time}〜
-                      {recordPlan.rest_record.actual_end_time}（
-                      {recordPlan.rest_record.rest_minutes}分）
+                      実績{' '}
+                      {formatClockRange(
+                        recordPlan.rest_record.service_date,
+                        recordPlan.rest_record.actual_start_at,
+                        recordPlan.rest_record.actual_end_at,
+                      )}
+                      （{recordPlan.rest_record.rest_minutes}分）
                     </Text>
                     <Text style={styles.successText}>
                       駐車場：{feedbackLabel(recordPlan.rest_record.parking_feedback)} ・ 記録方法：
@@ -1020,11 +1066,19 @@ export function DriverApp() {
                       <Badge label="記録待ち" tone="accent" />
                     </View>
                     <Text style={styles.recordPlanLine}>
-                      予定 {recordPlan.rest_start_time}〜{recordPlan.rest_end_time}（
-                      {recordPlan.rest_minutes}分） ・ 到着予定 {recordPlan.estimated_arrival_time}
+                      予定{' '}
+                      {formatRestWindow(
+                        recordPlan.service_date,
+                        recordPlan.rest_start_at,
+                        recordPlan.rest_end_at,
+                        recordPlan.rest_start_time,
+                        recordPlan.rest_end_time,
+                      )}
+                      （{recordPlan.rest_minutes}分） ・ 到着予定{' '}
+                      {formatAbsoluteShort(recordPlan.service_date, recordPlan.estimated_arrival_at)}
                     </Text>
                     <Text style={styles.recordPlanMeta}>
-                      出発 {recordPlan.departure_time}
+                      出発 {formatAbsoluteShort(recordPlan.service_date, recordPlan.departure_at)}
                       {recordPlan.vehicle ? ` ・ ${recordPlan.vehicle.plate_number}` : ''}
                     </Text>
 
@@ -1138,6 +1192,10 @@ export function DriverApp() {
                             />
                           </View>
                         </View>
+                        <Text style={styles.inputHint}>
+                          日付をまたぐ休憩は、終了時刻を開始時刻より前にすると翌日として記録されます（例: 23:50〜00:50）。
+                          夜間運行で翌日0時以降に開始する場合は、そのままの時刻で記録できます。
+                        </Text>
 
                         <Text style={styles.fieldLabel}>駐車場はどうでしたか？</Text>
                         <View style={styles.chipWrap}>
@@ -1226,14 +1284,25 @@ export function DriverApp() {
                         />
                       </View>
                       <Text style={styles.historySub}>
-                        出発 {plan.departure_time} ・ 休憩 {plan.rest_start_time}〜
-                        {plan.rest_end_time} ・ 到着予定 {plan.estimated_arrival_time}
+                        出発 {formatAbsoluteShort(plan.service_date, plan.departure_at)} ・ 休憩{' '}
+                        {formatRestWindow(
+                          plan.service_date,
+                          plan.rest_start_at,
+                          plan.rest_end_at,
+                          plan.rest_start_time,
+                          plan.rest_end_time,
+                        )}{' '}
+                        ・ 到着予定 {formatAbsoluteShort(plan.service_date, plan.estimated_arrival_at)}
                       </Text>
                       {plan.rest_record ? (
                         <Text style={styles.historySub}>
-                          実績 {plan.rest_record.actual_start_time}〜
-                          {plan.rest_record.actual_end_time}（
-                          {plan.rest_record.rest_minutes}分） ・ 駐車場{' '}
+                          実績{' '}
+                          {formatClockRange(
+                            plan.rest_record.service_date,
+                            plan.rest_record.actual_start_at,
+                            plan.rest_record.actual_end_at,
+                          )}
+                          （{plan.rest_record.rest_minutes}分） ・ 駐車場{' '}
                           {feedbackLabel(plan.rest_record.parking_feedback)} ・
                           {plan.rest_record.recorded_via === 'vehicle_sensor'
                             ? '車両センサー'
@@ -1600,6 +1669,7 @@ const styles = StyleSheet.create({
   checkLabel: { fontSize: 12.5, fontWeight: '600', color: colors.ink },
   manualRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   fieldLabel: { fontSize: 11, fontWeight: '600', color: colors.sub, marginBottom: 6 },
+  inputHint: { fontSize: 10.5, color: colors.sub, lineHeight: 16, marginTop: 8 },
   input: {
     borderWidth: 1,
     borderColor: colors.lineStrong,

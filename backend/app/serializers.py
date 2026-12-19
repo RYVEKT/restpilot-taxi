@@ -12,8 +12,11 @@ def serialize_rest(record: RestRecord) -> dict[str, Any]:
     return {
         "id": record.id,
         "plan_id": record.plan_id,
+        "service_date": record.service_date,
         "actual_start_time": record.actual_start_time,
         "actual_end_time": record.actual_end_time,
+        "actual_start_at": record.actual_start_at,
+        "actual_end_at": record.actual_end_at,
         "rest_minutes": record.rest_minutes,
         "parking_feedback": record.parking_feedback,
         "recorded_via": record.recorded_via,
@@ -78,16 +81,23 @@ def serialize_plan(plan: Plan) -> dict[str, Any]:
     return {
         "id": plan.id,
         "driver_id": plan.driver_id,
+        "service_date": plan.service_date,
         "departure_time": plan.departure_time,
+        "departure_at": plan.departure_at,
         "selected_stop": plan.selected_stop,
         "stop_name": plan.stop_name,
         "stop_minutes_from_start": plan.stop_minutes_from_start,
         "rest_minutes": plan.rest_minutes,
         "rest_start_time": plan.rest_start_time,
         "rest_end_time": plan.rest_end_time,
+        "rest_start_at": plan.rest_start_at,
+        "rest_end_at": plan.rest_end_at,
         "estimated_arrival_time": plan.estimated_arrival_time,
+        "estimated_arrival_at": plan.estimated_arrival_at,
+        "arrival_deadline_at": plan.arrival_deadline_at,
         "delay_minutes": plan.delay_minutes,
         "delivery_conflict": plan.delivery_conflict,
+        "compliance": plan.compliance,
         "reasons": list(plan.reasons or []),
         "created_at": plan.created_at,
         "vehicle": (
@@ -100,12 +110,17 @@ def serialize_plan(plan: Plan) -> dict[str, Any]:
 def serialize_latest_plan(plan: Plan) -> dict[str, Any]:
     return {
         "id": plan.id,
+        "service_date": plan.service_date,
         "selected_stop": plan.selected_stop,
         "stop_name": plan.stop_name,
         "departure_time": plan.departure_time,
+        "departure_at": plan.departure_at,
         "rest_start_time": plan.rest_start_time,
         "rest_end_time": plan.rest_end_time,
+        "rest_start_at": plan.rest_start_at,
+        "rest_end_at": plan.rest_end_at,
         "estimated_arrival_time": plan.estimated_arrival_time,
+        "estimated_arrival_at": plan.estimated_arrival_at,
         "created_at": plan.created_at,
         "has_rest": plan.rest_record is not None,
     }
@@ -113,8 +128,11 @@ def serialize_latest_plan(plan: Plan) -> dict[str, Any]:
 
 def serialize_latest_rest(rest: RestRecord) -> dict[str, Any]:
     return {
+        "service_date": rest.service_date,
         "actual_start_time": rest.actual_start_time,
         "actual_end_time": rest.actual_end_time,
+        "actual_start_at": rest.actual_start_at,
+        "actual_end_at": rest.actual_end_at,
         "rest_minutes": rest.rest_minutes,
         "parking_feedback": rest.parking_feedback,
         "recorded_via": rest.recorded_via,
