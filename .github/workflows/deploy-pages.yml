@@ -8,6 +8,11 @@ on:
       - "mobile/**"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
+    inputs:
+      deploy_worker:
+        description: 'Also deploy ryumakojima.com/restpilot (requires Worker access)'
+        type: boolean
+        default: false
 
 concurrency:
   group: cloudflare-pages-deploy
@@ -50,13 +55,15 @@ jobs:
           command: pages deploy dist --project-name=restpilot-v2 --branch=main
 
       - name: Build demo for ryumakojima.com/restpilot
+        if: github.ref == 'refs/heads/main' && inputs.deploy_worker == true
         run: npm run export:subpath
 
       - name: Deploy RestPilot Worker
+        if: github.ref == 'refs/heads/main' && inputs.deploy_worker == true
         uses: cloudflare/wrangler-action@v3
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          apiToken: ${{ secrets.CLOUDFLARE_WORKER_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_WORKER_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: mobile
           wranglerVersion: '4.176.0'
           command: deploy --config hosting/wrangler.jsonc
