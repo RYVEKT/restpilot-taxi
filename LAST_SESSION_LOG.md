@@ -17,7 +17,7 @@
 - backend pytest：102 passed / 既知の警告1。mobile npm test：29 passed（driverJourney 2 件を追加）。typecheck成功。ESLint直接実行成功（src/app.config.js/scripts/hosting対象）。`expo lint`ラッパーは終了しないため直接ESLintで確認。
 - ローカルHTTPSと公開URLの両方で59チェック合格、APIリクエスト0、console/page error 0。390px幅で横溢れなし。地図スクリーンショット目視済み。
 - ブラウザ確認スクリプト：`C:/Users/kojim/AppData/Local/Temp/opencode/verify-gifu-demo.cjs`。スクリーンショット：同フォルダ `restpilot-shots/gifu-*.png`。
-- 作業ツリーは未コミット・未Push。中断前からの変更を保持。下の過去ログにあるPush済みの記述は今回の変更には当てはまらない。
+- 作業ツリーの変更はコミット `e6368a5` にまとめ、`origin/main` へ Push 済み（2026-12-19）。下の過去ログにあるPush済みの記述はこの変更より前の記述。
 - PDF/Excelは以前の参考資料のまま。最新仕様はdocs/SPEC.md、README.md、docs/how-to-use.md。既存DBは変更していない（APIテストは専用DB）。
 
 ---
