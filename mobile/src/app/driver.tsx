@@ -202,11 +202,11 @@ export default function DriverScreen() {
         <TripIntro visible={introVisible} reduced={reduceMotion} jump={jump} />
         <View style={styles.demoHeading} onLayout={e => { demoY.current = e.nativeEvent.layout.y; }}>
           <Text style={styles.demoTitle}>ドライバー体験デモ</Text>
-          <Text style={styles.subtitle}>睡眠時間や朝食時刻を変えて、提案される休憩場所を比べてみてください。</Text>
+          <Text style={styles.subtitle}>出発前の休憩計画から、走行中の換気の案内までを体験できます。</Text>
         </View>
         {!wide && demo && <Pressable accessibilityRole="button" style={styles.jump}
           onPress={() => scroll.current?.scrollTo({ y: stageY.current + storyY.current, animated: !reduceMotion })}>
-          <Text style={styles.jumpLabel}>睡眠・朝食と休憩場所の選び方を見る ↓</Text>
+          <Text style={styles.jumpLabel}>眠気予測・休憩提案・車内センサーの仕組みを見る ↓</Text>
         </Pressable>}
         <View onLayout={e => { stageY.current = e.nativeEvent.layout.y; }} style={[styles.stage, wide && demo && styles.wide]}>
         <View ref={device} style={styles.device}>
