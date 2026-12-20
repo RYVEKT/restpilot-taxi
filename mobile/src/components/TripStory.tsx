@@ -1,8 +1,8 @@
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '@/lib/theme';
 import { formatDuration } from '@/lib/format';
-import type { Scenario } from '@/lib/tripScenario';
+import { tripScenario, type Scenario } from '@/lib/tripScenario';
 import { Icon, type IconName } from './Icons';
 import type { cabinAt } from '@/lib/cabin';
 
@@ -26,16 +26,33 @@ function Choice({ label, values, selected, onSelect, disabled }: {
 
 const sleeps = [340, 400, 460];
 const meals = ['06:30', '07:00', '07:30'];
+
+// Keep route and breakfast fixed so the comparison isolates one change.
+function comparePlans({ sleep, breakfast, chosen, options }: Scenario) {
+  if (!chosen) return null;
+  for (const minutes of sleeps) {
+    if (minutes === sleep) continue;
+    const other = tripScenario(minutes, breakfast, options);
+    if (other.chosen && other.chosen.id !== chosen.id) {
+      return { label: '睡眠が' + formatDuration(minutes) + 'なら', stop: other.chosen };
+    }
+  }
+  const full = options.map(o => o.id === chosen.id ? { ...o, spaces: 0 } : o);
+  const other = tripScenario(sleep, breakfast, full);
+  return other.chosen ? { label: chosen.name + 'が満車なら', stop: other.chosen } : null;
+}
+
 export const TripStory = memo(function TripStory({ scenario, setSleep, setBreakfast, locked, air, reset }: {
   scenario: Scenario; setSleep: (n: number) => void; setBreakfast: (time: string) => void;
   locked: boolean; air: ReturnType<typeof cabinAt>; reset: () => void;
 }) {
   const { window, sleep, breakfast, chosen, options, rec } = scenario;
+  const comparison = useMemo(() => comparePlans(scenario), [scenario]);
   const [expanded, setExpanded] = useState(false);
   return <View style={s.story} testID="trip-story">
     <View style={s.section}>
       <Heading icon="moon" title="その日の眠気を出発前に予測" />
-      <Text style={s.body}>ウェアラブルで測った睡眠時間と今朝の朝食時刻から、運転中に眠くなりそうな時間帯を予測。いつものルートでも、その日の状態に合わせて休憩を計画できます。</Text>
+      <Text style={s.body}>ウェアラブルで測った睡眠時間と今朝の朝食時刻から、運転中に眠くなりそうな時間帯を予測します。</Text>
       {locked ? <View style={s.locked}>
         <Text style={s.body}>睡眠 {formatDuration(sleep)}　朝食 {breakfast}</Text>
         <Pressable onPress={reset} accessibilityRole="button" hitSlop={8}><Text style={s.link}>最初から試す</Text></Pressable>
@@ -51,11 +68,18 @@ export const TripStory = memo(function TripStory({ scenario, setSleep, setBreakf
       <Text style={s.small}>睡眠と朝食の情報は運行管理者に共有しません。</Text>
     </View>
     <View style={s.section}>
-      <Heading icon="route" title="眠くなる前に、いつ、どこで休むかを提案" />
-      <Text style={s.body}>眠気の予測と、ルート上の各SA・PAへの到着時刻、駐車場の空き状況を照らし合わせます。休憩前後の連続運転時間も確認し、休む場所と時間をまとめて提案します。</Text>
-      {chosen ? <View style={[s.result, s.highlight]}>
-        <Text style={s.best}>{chosen.name}で{rec.rest_minutes}分休憩</Text>
-        <Text style={s.body}>{chosen.clock}〜{rec.rest_end_time}　空き{chosen.spaces}台</Text>
+      <Heading icon="route" title="同じルートでも、今日の自分に合う休憩を" />
+      <Text style={s.factors}>眠気予測 × 経路・到着時刻 × SA・PAの空き × 運転時間の基準</Text>
+      <Text style={s.body}>眠気が出る前に着ける、空きのあるSA・PAを絞り込みます。休憩の前後とも連続運転の上限を超えないように、休む場所と時刻を提案します。</Text>
+      {chosen ? <View style={s.examples}>
+        <View style={[s.result, s.highlight]}>
+          <Text style={s.duration}>今回の睡眠は{formatDuration(sleep)}　朝食は{breakfast}</Text>
+          <Text style={s.best}>{chosen.clock}から{chosen.name}で{rec.rest_minutes}分休憩</Text>
+        </View>
+        {comparison && <View style={[s.result, s.normal]}>
+          <Text style={s.duration}>{comparison.label}</Text>
+          <Text style={s.name}>{comparison.stop.clock}から{comparison.stop.name}で休憩</Text>
+        </View>}
       </View> : <Text style={[s.rule, s.over]}>条件を満たす休憩場所がありません。配車の見直しが必要です。</Text>}
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} testID="stop-comparison"
         onPress={() => setExpanded(value => !value)} style={s.toggle}>
@@ -110,6 +134,8 @@ const s = StyleSheet.create({
   note: { color: '#824707', fontSize: 12, fontWeight: '600' },
   body: { fontSize: 14, lineHeight: 21, color: colors.sub },
   small: { fontSize: 12, lineHeight: 18, color: colors.faint },
+  factors: { color: colors.accent, fontSize: 14, fontWeight: '700', lineHeight: 22 },
+  examples: { gap: 5 },
   result: { paddingHorizontal: 12, paddingVertical: 10, gap: 4, borderRadius: 10 },
   normal: { backgroundColor: colors.bg },
   warn: { backgroundColor: '#fff3dc' },

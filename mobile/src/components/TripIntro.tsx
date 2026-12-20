@@ -84,7 +84,7 @@ export const TripIntro = memo(function TripIntro({ reduced, visible, jump }: {
 
   return <View style={[s.wrap, small && { paddingTop: 24, paddingBottom: 30 }]}>
     <Text accessibilityRole="header" style={[s.title, small && { fontSize: 28, lineHeight: 39 }]}>眠くなる前に、どこで休む？</Text>
-    <Text style={s.lead}>睡眠時間と朝食時刻から眠気を予測。連続運転時間と駐車場の空きから休憩場所を提案します。</Text>
+    <Text style={s.lead}>睡眠と朝食から予測した眠気の時間帯に、ルート上の到着予定、SA・PAの空き、連続運転の基準を重ねて、今日の休憩プランを提案します。</Text>
     <View testID="trip-intro" style={s.film}>
       <View style={s.landscape}><Drive time={time} /></View>
       <View style={s.below}>
