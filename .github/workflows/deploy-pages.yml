@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy_worker:
-        description: 'Also deploy ryumakojima.com/restpilot (requires Worker access)'
+        description: 'Also deploy ryumakojima.com/taxi (requires Worker access)'
         type: boolean
         default: false
 
@@ -52,9 +52,9 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: mobile
-          command: pages deploy dist --project-name=restpilot-v2 --branch=main
+          command: pages deploy dist --project-name=restpilot-taxi --branch=main
 
-      - name: Build demo for ryumakojima.com/restpilot
+      - name: Build demo for ryumakojima.com/taxi
         if: github.ref == 'refs/heads/main' && inputs.deploy_worker == true
         run: npm run export:subpath
 

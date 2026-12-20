@@ -1,18 +1,18 @@
 {
   "expo": {
-    "name": "RestPilot",
-    "slug": "restpilot",
-    "scheme": "restpilot",
+    "name": "RestPilot Taxi",
+    "slug": "restpilot-taxi",
+    "scheme": "restpilot-taxi",
     "version": "0.1.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.restpilot.app"
+      "bundleIdentifier": "com.restpilot.taxi"
     },
     "android": {
-      "package": "com.restpilot.app",
+      "package": "com.restpilot.taxi",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
