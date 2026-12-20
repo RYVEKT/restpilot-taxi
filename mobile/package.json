@@ -19,6 +19,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "~19.3.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
     "tsx": "^4.20.0",
@@ -34,7 +35,8 @@
     "export:web": "expo export --platform web",
     "export:subpath": "node scripts/export-subpath.cjs",
     "lint": "expo lint",
-    "deploy:pages": "wrangler pages deploy dist --project-name restpilot-taxi --branch main"
+    "deploy:pages": "wrangler pages deploy dist --project-name restpilot-taxi --branch main",
+    "build:demo": "node scripts/build-demo-html.cjs"
   },
   "private": true
 }
