@@ -12,11 +12,11 @@ const INPUTS = [
 const CORE_POINTS = [
   'エリア別の乗車時間分布（10〜60分）と降車後移動10分を1本に統合',
   '睡眠と時刻から注意時間帯を算出し、次の乗車で重なる割合を推定',
-  '走行中は操作を求めず、空車時のみ閾値30%以上で事前休憩を1件提案',
+  '走行中は操作を求めず、空車時のみ閾値30%以上で事前休憩を提案',
 ] as const;
 
 /**
- * 4つの入力 → RestPilot Taxi Core（端末内計算）→ 1件の出力 を示すアーキテクチャ図。
+ * 4つの入力 → RestPilot Taxi Core（端末内計算）→ 状況に応じた提案 を示すアーキテクチャ図。
  * ワイド画面では左→中央→右の横フロー、モバイルでは上→中→下の縦フローに切り替わる。
  */
 export function ArchitectureDiagram() {
@@ -95,7 +95,7 @@ export function ArchitectureDiagram() {
 
         {/* Right: Single Action Output */}
         <View style={[styles.outputCard, wide && { width: 256 }]}>
-          <Text style={styles.outputEyebrow}>出力は1件だけ</Text>
+          <Text style={styles.outputEyebrow}>状況に応じた提案</Text>
           <Text style={styles.outputTitle}>次の配車前に休憩を</Text>
           <Text style={[styles.outputDetail, tabularNums]}>
             注意時間帯 23:10 と重なる割合 35%・受付を止めて安全に駐車
