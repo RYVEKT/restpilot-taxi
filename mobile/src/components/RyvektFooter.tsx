@@ -1,0 +1,299 @@
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Linking, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { NIGHT, clockAt, createScene } from '@/lib/juken';
+import { monoFont, sansFont, tabularNums } from '@/lib/theme';
+
+function openExternal(url: string) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  void Linking.openURL(url);
+}
+
+/**
+ * RYVEKT 共通ネイビーフッター（#0A1230）＋「日本の受験戦争」ピクセルアニメーション。
+ * ryvekt-web の Footer.astro / floor-os のフッター構造に揃え、空の上端色 NIGHT と継ぎ目なく接続する。
+ */
+export function RyvektFooter({
+  onJumpDemo,
+  onJumpPrinciples,
+}: {
+  onJumpDemo?: () => void;
+  onJumpPrinciples?: () => void;
+}) {
+  const { width } = useWindowDimensions();
+  const wide = width >= 900;
+  const [clockText, setClockText] = useState('08:30');
+  const hostRef = useRef<ComponentRef<typeof View>>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined' || !hostRef.current) return;
+    const host = hostRef.current as unknown as HTMLElement;
+    if (!host || typeof host.appendChild !== 'function') return;
+
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', '日本の受験戦争のピクセルアニメーション');
+    canvas.style.display = 'block';
+    canvas.style.width = '100%';
+    canvas.style.imageRendering = 'pixelated';
+    host.innerHTML = '';
+    host.appendChild(canvas);
+
+    const FRAME = 1000 / 15;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const scene = createScene(canvas);
+    let t = 18; // 冬の朝焼け・通学ラッシュからスタート
+    let last = 0;
+    let raf = 0;
+    let visible = true;
+    let lastClock = '';
+
+    const draw = () => {
+      scene.render(t);
+      const nextClock = clockAt(t);
+      if (nextClock !== lastClock) {
+        lastClock = nextClock;
+        setClockText(nextClock);
+      }
+    };
+
+    const loop = (now: number) => {
+      raf = window.requestAnimationFrame(loop);
+      const dt = now - last;
+      if (dt < FRAME - 2) return;
+      last = now;
+      t += Math.min(dt, 200) / 1000;
+      draw();
+    };
+
+    // 画面内にあるときだけ動かす。動きを減らす設定では試験会場の朝ラッシュ1枚を静止表示
+    const sync = () => {
+      window.cancelAnimationFrame(raf);
+      if (still.matches) t = 22.5;
+      draw();
+      if (visible && !still.matches) {
+        last = performance.now();
+        raf = window.requestAnimationFrame(loop);
+      }
+    };
+
+    let io: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      io = new IntersectionObserver(([entry]) => {
+        visible = Boolean(entry?.isIntersecting);
+        sync();
+      });
+      io.observe(canvas);
+    }
+
+    const onStillChange = () => sync();
+    still.addEventListener?.('change', onStillChange);
+
+    let lastWidth = canvas.clientWidth;
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => {
+        if (canvas.clientWidth === lastWidth) return;
+        lastWidth = canvas.clientWidth;
+        scene.resize();
+        draw();
+      });
+      ro.observe(canvas);
+    }
+
+    sync();
+
+    return () => {
+      window.cancelAnimationFrame(raf);
+      io?.disconnect();
+      ro?.disconnect();
+      still.removeEventListener?.('change', onStillChange);
+      canvas.remove();
+    };
+  }, []);
+
+  return (
+    <View style={styles.footer} accessibilityRole="contentinfo">
+      <View style={[styles.inner, { paddingHorizontal: wide ? 40 : 20, paddingTop: wide ? 80 : 56 }]}>
+        <View style={[styles.grid, { flexDirection: wide ? 'row' : 'column' }]}>
+          {/* Brand column */}
+          <View style={styles.brandCol}>
+            <Text style={[styles.wordmark, { fontSize: wide ? 44 : 32 }]}>RESTPILOT TAXI</Text>
+            <Text style={styles.tagline}>隔日勤務の次の一手を、データで支える</Text>
+            <Text style={styles.subLabel}>BY RYVEKT — TOKYO × SYDNEY</Text>
+          </View>
+
+          {/* Navigation & Links */}
+          <View style={[styles.linksRow, { flexDirection: 'row', gap: wide ? 56 : 32 }]}>
+            <View style={styles.linkCol}>
+              {onJumpDemo ? (
+                <Pressable accessibilityRole="link" onPress={onJumpDemo} style={styles.linkItem}>
+                  <Text style={styles.linkText}>Demo</Text>
+                </Pressable>
+              ) : null}
+              {onJumpPrinciples ? (
+                <Pressable accessibilityRole="link" onPress={onJumpPrinciples} style={styles.linkItem}>
+                  <Text style={styles.linkText}>Principles</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => openExternal('https://ryvekt-web.pages.dev/')}
+                style={styles.linkItem}
+              >
+                <Text style={styles.linkText}>
+                  RYVEKT Web <Text style={styles.arrow}>↗︎</Text>
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => openExternal('https://github.com/RYVEKT/restpilot-taxi')}
+                style={styles.linkItem}
+              >
+                <Text style={styles.linkText}>
+                  GitHub <Text style={styles.arrow}>↗︎</Text>
+                </Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.statusCol}>
+              <View style={styles.statusHeader}>
+                <View style={styles.statusDot} />
+                <Text style={styles.statusMicro}>PRIVACY BOUNDARY</Text>
+              </View>
+              <Text style={styles.statusVal}>ON-DEVICE · SYNTHETIC DEMO</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Bottom meta bar */}
+        <View style={styles.metaBar}>
+          <Text style={styles.metaText}>© 2026 RYVEKT — RestPilot Taxi</Text>
+          <Text style={[styles.metaText, tabularNums]}>
+            Juken Senso, Tokyo 2026.02.25{' '}
+            <Text style={styles.metaClock}>{clockText}</Text>
+          </Text>
+        </View>
+      </View>
+
+      {/* Seamless Pixel Art Canvas (top sky matches #0A1230) */}
+      <View ref={hostRef} style={styles.canvasHost} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  footer: {
+    width: '100%',
+    backgroundColor: NIGHT,
+    marginTop: 64,
+    overflow: 'hidden',
+  },
+  inner: {
+    width: '100%',
+    maxWidth: 1360,
+    alignSelf: 'center',
+  },
+  grid: {
+    justifyContent: 'space-between',
+    gap: 40,
+  },
+  brandCol: {
+    flex: 1,
+    minWidth: 260,
+  },
+  wordmark: {
+    fontFamily: sansFont,
+    fontWeight: '600',
+    letterSpacing: 4,
+    color: '#FFFFFF',
+    lineHeight: 48,
+  },
+  tagline: {
+    marginTop: 18,
+    fontFamily: sansFont,
+    fontSize: 16,
+    lineHeight: 28,
+    color: '#B4C0E0',
+  },
+  subLabel: {
+    marginTop: 6,
+    fontFamily: monoFont,
+    fontSize: 12,
+    letterSpacing: 1.8,
+    color: '#8FA0CC',
+  },
+  linksRow: {
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+  },
+  linkCol: {
+    minWidth: 140,
+  },
+  linkItem: {
+    minHeight: 38,
+    justifyContent: 'center',
+  },
+  linkText: {
+    fontFamily: sansFont,
+    fontSize: 15,
+    color: '#FFFFFF',
+  },
+  arrow: {
+    fontFamily: monoFont,
+    fontSize: 13,
+    color: '#8FA0CC',
+  },
+  statusCol: {
+    minWidth: 180,
+    paddingTop: 6,
+  },
+  statusHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    backgroundColor: '#4D8BFF',
+  },
+  statusMicro: {
+    fontFamily: monoFont,
+    fontSize: 11,
+    letterSpacing: 1.6,
+    color: '#8FA0CC',
+  },
+  statusVal: {
+    marginTop: 8,
+    fontFamily: monoFont,
+    fontSize: 13,
+    letterSpacing: 0.6,
+    color: '#FFFFFF',
+  },
+  metaBar: {
+    marginTop: 48,
+    marginBottom: 12,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  metaText: {
+    fontFamily: monoFont,
+    fontSize: 12,
+    color: '#8FA0CC',
+  },
+  metaClock: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  canvasHost: {
+    width: '100%',
+    minHeight: 240,
+    backgroundColor: NIGHT,
+  },
+});

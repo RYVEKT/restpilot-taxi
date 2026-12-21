@@ -31,7 +31,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/planner.test.ts src/lib/simulation.test.ts src/lib/offline.test.ts src/lib/driverDemo.test.ts src/lib/driverJourney.test.ts src/lib/taxi.test.ts",
+    "test": "tsx --test src/lib/planner.test.ts src/lib/simulation.test.ts src/lib/offline.test.ts src/lib/driverDemo.test.ts src/lib/driverJourney.test.ts src/lib/taxi.test.ts src/lib/juken.test.ts",
     "export:web": "expo export --platform web",
     "export:subpath": "node scripts/export-subpath.cjs",
     "lint": "expo lint",

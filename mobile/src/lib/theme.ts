@@ -1,68 +1,76 @@
 import { Platform, type TextStyle, type ViewStyle } from 'react-native';
 
 /**
- * RestPilot v2 Unified Design Tokens
- * Synthesizes:
- * - DADS (Digital Agency Design System): >= 4.5:1 text contrast, >= 3:1 UI borders,
- *   16px body baseline, clear focus & semantic redundancy
- * - Material Design 3 (M3): 5-step tonal surface containers, semantic container/on-container roles
- * - Apple HIG: Clarity, spacious hierarchy, >= 44pt touch targets, subtle elevation, tabular numerals
+ * RYVEKT Quiet Swiss Minimal Precision Design Tokens
+ * Shared across RestPilot Taxi screens and aligned with ryvekt-web:
+ * - Primary Ink #09090B, Secondary #52525B, Muted #71717A
+ * - Surface #FFFFFF, Subtle Surface #FAFAFA, Hairline #E4E4E7
+ * - Accent #0055FF, Footer Navy #0A1230
  */
 export const colors = {
-  // M3 Surface & Surface Container Roles
-  bg: '#F3F5F4',
+  // Surface & Surface Container Roles
+  bg: '#FAFAFA',
   surface: '#FFFFFF',
-  surfaceLow: '#F8FAF9',
-  surfaceMuted: '#EAEFED',
-  surfaceHigh: '#DFE6E3',
+  surfaceLow: '#FAFAFA',
+  surfaceMuted: '#F4F4F5',
+  surfaceHigh: '#E4E4E7',
 
   // On-Surface Text Roles (WCAG AA/AAA verified on bg & surface)
-  ink: '#111827',
-  sub: '#434D59',
-  faint: '#59636E',
+  ink: '#09090B',
+  sub: '#52525B',
+  faint: '#71717A',
 
   // Outline & Hairline Roles
-  line: '#DCE3DF',
-  lineStrong: '#76827C',
-  lineInteractive: '#85918B',
+  line: '#E4E4E7',
+  lineStrong: '#A1A1AA',
+  lineInteractive: '#D4D4D8',
 
-  // M3 Primary (Deep Safety Pine — 8.0:1 with white)
-  accent: '#145A45',
-  accentHover: '#0F4937',
+  // RYVEKT Electric Cobalt Accent
+  accent: '#0055FF',
+  accentHover: '#0044CC',
   accentInk: '#FFFFFF',
-  accentSoft: '#DDF2E9',
-  accentOnSoft: '#0A3B2C',
-  accentLine: '#9ACBB8',
+  accentSoft: '#EFF6FF',
+  accentOnSoft: '#0044CC',
+  accentLine: '#BFDBFE',
 
-  // M3 Tertiary (Telemetry Blue — for vehicle/sensor & system info)
-  info: '#1B4F8A',
-  infoSoft: '#E4EFFA',
-  infoOnSoft: '#11345C',
-  infoLine: '#A8C6E8',
+  // Footer & Deep Navy
+  navy: '#0A1230',
+
+  // Tertiary (Telemetry / System Info)
+  info: '#1D4ED8',
+  infoSoft: '#EFF6FF',
+  infoOnSoft: '#1E3A8A',
+  infoLine: '#BFDBFE',
+
+  // Semantic Safe / OK
+  ok: '#047857',
+  okSoft: '#ECFDF5',
+  okOnSoft: '#065F46',
+  okLine: '#A7F3D0',
 
   // Semantic Warning (Amber Ochre)
-  warn: '#8A4B08',
-  warnSoft: '#FEF3C7',
-  warnOnSoft: '#6B3804',
-  warnLine: '#E6B253',
+  warn: '#B45309',
+  warnSoft: '#FFFBEB',
+  warnOnSoft: '#92400E',
+  warnLine: '#FDE68A',
 
   // Semantic Danger (Crimson)
-  danger: '#B42318',
-  dangerSoft: '#FEE4E2',
-  dangerOnSoft: '#7A1710',
-  dangerLine: '#F0A49E',
+  danger: '#DC2626',
+  dangerSoft: '#FEF2F2',
+  dangerOnSoft: '#991B1B',
+  dangerLine: '#FECACA',
 
-  // DADS High-Visibility Focus Indicator
-  focusRing: '#FFD43B',
-  focusBorder: '#111827',
+  // High-Visibility Focus Indicator
+  focusRing: 'rgba(0, 85, 255, 0.25)',
+  focusBorder: '#0055FF',
 };
 
 export const radius = {
-  xs: 8,
-  sm: 12,
-  md: 16,
-  lg: 20,
-  xl: 26,
+  xs: 3,
+  sm: 6,
+  md: 10,
+  lg: 12,
+  xl: 16,
   pill: 999,
 };
 
@@ -78,17 +86,17 @@ export const space = {
 
 export const touchTarget = {
   min: 44,
-  button: 50,
+  button: 48,
   chip: 44,
 };
 
 export const fontSize = {
-  display: 34,
+  display: 36,
   hero: 28,
   h2: 22,
   h3: 18,
   bodyLg: 17,
-  body: 16,
+  body: 15,
   small: 14,
   caption: 13,
   micro: 12,
@@ -97,12 +105,19 @@ export const fontSize = {
 export const maxWidth = {
   driver: 640,
   fleet: 1140,
+  container: 1360,
 };
 
 export const monoFont = Platform.select({
   ios: 'Menlo',
   android: 'monospace',
-  default: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  default: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+});
+
+export const sansFont = Platform.select({
+  ios: 'System',
+  android: 'sans-serif',
+  default: "'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif",
 });
 
 export const tabularNums: TextStyle = {
@@ -113,30 +128,30 @@ export const elevation: Record<'none' | 'sm' | 'md', ViewStyle> = {
   none: {},
   sm: Platform.select<ViewStyle>({
     ios: {
-      shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.05,
-      shadowRadius: 8,
+      shadowColor: '#09090B',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.04,
+      shadowRadius: 4,
     },
     android: {
-      elevation: 2,
+      elevation: 1,
     },
     default: {
-      boxShadow: '0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.04)',
+      boxShadow: '0 1px 2px rgba(9, 9, 11, 0.03), 0 8px 24px -12px rgba(9, 9, 11, 0.07)',
     } as ViewStyle,
   })!,
   md: Platform.select<ViewStyle>({
     ios: {
-      shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.08,
-      shadowRadius: 18,
+      shadowColor: '#09090B',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.06,
+      shadowRadius: 12,
     },
     android: {
-      elevation: 4,
+      elevation: 3,
     },
     default: {
-      boxShadow: '0 2px 6px rgba(15, 23, 42, 0.06), 0 10px 24px rgba(15, 23, 42, 0.07)',
+      boxShadow: '0 1px 3px rgba(9, 9, 11, 0.05), 0 12px 32px -12px rgba(9, 9, 11, 0.10)',
     } as ViewStyle,
   })!,
 };
