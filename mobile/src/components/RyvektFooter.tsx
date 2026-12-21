@@ -16,9 +16,11 @@ function openExternal(url: string) {
  * ryvekt-web の Footer.astro / floor-os のフッター構造に揃え、空の上端色 NIGHT と継ぎ目なく接続する。
  */
 export function RyvektFooter({
+  onJumpHow,
   onJumpDemo,
   onJumpPrinciples,
 }: {
+  onJumpHow?: () => void;
   onJumpDemo?: () => void;
   onJumpPrinciples?: () => void;
 }) {
@@ -128,6 +130,11 @@ export function RyvektFooter({
           {/* Navigation & Links */}
           <View style={[styles.linksRow, { flexDirection: 'row', gap: wide ? 56 : 32 }]}>
             <View style={styles.linkCol}>
+              {onJumpHow ? (
+                <Pressable accessibilityRole="link" onPress={onJumpHow} style={styles.linkItem}>
+                  <Text style={styles.linkText}>How it works</Text>
+                </Pressable>
+              ) : null}
               {onJumpDemo ? (
                 <Pressable accessibilityRole="link" onPress={onJumpDemo} style={styles.linkItem}>
                   <Text style={styles.linkText}>Demo</Text>

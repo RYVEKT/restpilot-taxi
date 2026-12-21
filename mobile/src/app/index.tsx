@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
+import { ArchitectureDiagram } from '@/components/ArchitectureDiagram';
 import { RyvektFooter } from '@/components/RyvektFooter';
 import {
   advice,
@@ -685,6 +686,7 @@ export default function Taxi() {
   const time = (s.now >= 1440 ? '翌' : '') + clock(s.now);
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [howY, setHowY] = useState(0);
   const [demoY, setDemoY] = useState(0);
   const [principlesY, setPrinciplesY] = useState(0);
 
@@ -709,11 +711,14 @@ export default function Taxi() {
           </Pressable>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: wide ? 24 : 14 }}>
+            <Pressable accessibilityRole="link" onPress={() => scrollTo(howY)} style={c.navLink}>
+              <Text style={c.navLinkText}>仕組み</Text>
+            </Pressable>
             <Pressable accessibilityRole="link" onPress={() => scrollTo(demoY)} style={c.navLink}>
-              <Text style={c.navLinkText}>Demo</Text>
+              <Text style={c.navLinkText}>デモ</Text>
             </Pressable>
             <Pressable accessibilityRole="link" onPress={() => scrollTo(principlesY)} style={c.navLink}>
-              <Text style={c.navLinkText}>Principles</Text>
+              <Text style={c.navLinkText}>原則</Text>
             </Pressable>
             {wide && (
               <Pressable
@@ -721,7 +726,7 @@ export default function Taxi() {
                 onPress={() => openExternal('https://ryvekt-web.pages.dev/')}
                 style={c.navLink}
               >
-                <Text style={c.navLinkText}>RYVEKT Web ↗︎</Text>
+                <Text style={c.navLinkText}>RYVEKT ↗︎</Text>
               </Pressable>
             )}
           </View>
@@ -746,24 +751,47 @@ export default function Taxi() {
               端末モックとシミュレーターで、時刻・エリア・睡眠条件に応じた提案の変化を体験できます。
             </Text>
 
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 24 }}>
-              <Text style={c.monoMeta}>ON-DEVICE PRIVACY</Text>
-              <Text style={c.monoMeta}>·</Text>
-              <Text style={c.monoMeta}>SYNTHETIC SHIFT DEMO</Text>
-              <Text style={c.monoMeta}>·</Text>
-              <Text style={c.monoMeta}>07:30 – 翌02:00</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, marginTop: 28 }}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => scrollTo(demoY)}
+                style={({ pressed }) => [c.heroCta, { opacity: pressed ? 0.8 : 1 }]}
+              >
+                <Text style={c.heroCtaText}>デモを試す　↓</Text>
+              </Pressable>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+                <Text style={c.monoMeta}>ON-DEVICE PRIVACY</Text>
+                <Text style={c.monoMeta}>·</Text>
+                <Text style={c.monoMeta}>07:30 – 翌02:00</Text>
+              </View>
             </View>
           </View>
         </View>
 
-        {/* 01 / SIMULATOR */}
+        {/* 01 / HOW IT WORKS */}
+        <View
+          style={c.howSection}
+          onLayout={(e) => setHowY(e.nativeEvent.layout.y)}
+        >
+          <View style={[c.container, { paddingHorizontal: wide ? 40 : 20, paddingVertical: wide ? 68 : 44 }]}>
+            <View style={{ marginBottom: wide ? 28 : 20 }}>
+              <Text style={c.sectionLabel}>01 / HOW IT WORKS</Text>
+              <Text style={[c.jpHeading, { fontSize: wide ? 30 : 22, lineHeight: wide ? 42 : 32 }]}>
+                4つの入力を1本の判断にまとめ、今とる一手を1件だけ出す
+              </Text>
+            </View>
+            <ArchitectureDiagram />
+          </View>
+        </View>
+
+        {/* 02 / SIMULATOR */}
         <View
           style={c.demoSection}
           onLayout={(e) => setDemoY(e.nativeEvent.layout.y)}
         >
           <View style={[c.container, { paddingHorizontal: wide ? 40 : 20, paddingVertical: wide ? 72 : 44 }]}>
             <View style={{ marginBottom: wide ? 36 : 24 }}>
-              <Text style={c.sectionLabel}>01 / SIMULATOR</Text>
+              <Text style={c.sectionLabel}>02 / SIMULATOR</Text>
               <Text style={[c.jpHeading, { fontSize: wide ? 34 : 26 }]}>インタラクティブ・デモ</Text>
             </View>
 
@@ -795,7 +823,7 @@ export default function Taxi() {
           </View>
         </View>
 
-        {/* 02 / PRINCIPLES */}
+        {/* 03 / PRINCIPLES */}
         <View
           style={c.principlesSection}
           onLayout={(e) => setPrinciplesY(e.nativeEvent.layout.y)}
@@ -813,7 +841,7 @@ export default function Taxi() {
             ]}
           >
             <View style={{ width: wide ? 340 : '100%' }}>
-              <Text style={c.sectionLabel}>02 / PRINCIPLES</Text>
+              <Text style={c.sectionLabel}>03 / PRINCIPLES</Text>
               <Text style={[c.jpHeading, { fontSize: wide ? 34 : 26 }]}>設計の原則</Text>
             </View>
 
@@ -839,6 +867,7 @@ export default function Taxi() {
 
         {/* Footer: #0A1230 Navy + 「日本の受験戦争」Pixel Art */}
         <RyvektFooter
+          onJumpHow={() => scrollTo(howY)}
           onJumpDemo={() => scrollTo(demoY)}
           onJumpPrinciples={() => scrollTo(principlesY)}
         />
@@ -912,6 +941,26 @@ const c = StyleSheet.create({
     lineHeight: 29,
     color: colors.sub,
     maxWidth: 660,
+  },
+  heroCta: {
+    backgroundColor: colors.ink,
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+    minHeight: 46,
+    borderRadius: 3,
+    justifyContent: 'center',
+  },
+  heroCtaText: {
+    fontFamily: sansFont,
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  howSection: {
+    width: '100%',
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderColor: colors.line,
   },
   demoSection: {
     width: '100%',
