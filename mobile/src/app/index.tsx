@@ -777,7 +777,7 @@ export default function Taxi() {
             <View style={{ marginBottom: wide ? 28 : 20 }}>
               <Text style={c.sectionLabel}>01 / HOW IT WORKS</Text>
               <Text style={[c.jpHeading, { fontSize: wide ? 30 : 22, lineHeight: wide ? 42 : 32 }]}>
-                4つの入力を1本の判断にまとめ、今とる一手を1件だけ出す
+                4つの入力を1本の判断にまとめ、状況に応じた行動を提案する
               </Text>
             </View>
             <ArchitectureDiagram />
