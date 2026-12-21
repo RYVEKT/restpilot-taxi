@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { NIGHT, clockAt, createScene } from '@/lib/juken';
+import { NIGHT, clockAt, createScene } from '@/lib/taxiScene';
 import { monoFont, sansFont, tabularNums } from '@/lib/theme';
 
 function openExternal(url: string) {
@@ -12,7 +12,7 @@ function openExternal(url: string) {
 }
 
 /**
- * RYVEKT 共通ネイビーフッター（#0A1230）＋「日本の受験戦争」ピクセルアニメーション。
+ * RYVEKT 共通ネイビーフッター（#0A1230）＋「東京のタクシー隔日勤務と事前休憩」ピクセルアニメーション。
  * ryvekt-web の Footer.astro / floor-os のフッター構造に揃え、空の上端色 NIGHT と継ぎ目なく接続する。
  */
 export function RyvektFooter({
@@ -26,7 +26,7 @@ export function RyvektFooter({
 }) {
   const { width } = useWindowDimensions();
   const wide = width >= 900;
-  const [clockText, setClockText] = useState('08:30');
+  const [clockText, setClockText] = useState('19:30');
   const hostRef = useRef<ComponentRef<typeof View>>(null);
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export function RyvektFooter({
 
     const canvas = document.createElement('canvas');
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', '日本の受験戦争のピクセルアニメーション');
+    canvas.setAttribute('aria-label', '東京のタクシー隔日勤務と事前休憩を描くピクセルアニメーション');
     canvas.style.display = 'block';
     canvas.style.width = '100%';
     canvas.style.imageRendering = 'pixelated';
@@ -46,7 +46,7 @@ export function RyvektFooter({
     const FRAME = 1000 / 15;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     const scene = createScene(canvas);
-    let t = 18; // 冬の朝焼け・通学ラッシュからスタート
+    let t = 34; // 夜の都心・事前休憩提案の直前からスタート
     let last = 0;
     let raf = 0;
     let visible = true;
@@ -70,10 +70,10 @@ export function RyvektFooter({
       draw();
     };
 
-    // 画面内にあるときだけ動かす。動きを減らす設定では試験会場の朝ラッシュ1枚を静止表示
+    // 画面内にあるときだけ動かす。動きを減らす設定では22:40の安全な事前休憩シーン1枚を静止表示
     const sync = () => {
       window.cancelAnimationFrame(raf);
-      if (still.matches) t = 22.5;
+      if (still.matches) t = 44.5;
       draw();
       if (visible && !still.matches) {
         last = performance.now();
@@ -179,7 +179,7 @@ export function RyvektFooter({
         <View style={styles.metaBar}>
           <Text style={styles.metaText}>© 2026 RYVEKT — RestPilot Taxi</Text>
           <Text style={[styles.metaText, tabularNums]}>
-            Juken Senso, Tokyo 2026.02.25{' '}
+            Tokyo Night Shift, Taxi{' '}
             <Text style={styles.metaClock}>{clockText}</Text>
           </Text>
         </View>
