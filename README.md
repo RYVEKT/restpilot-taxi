@@ -1,4 +1,4 @@
-> [最新版のデモ](https://restpilot-v2-3x3.pages.dev/)
+> [最新版のデモ](https://restpilot-taxi.pages.dev/)
 
 # RestPilot v2（実験版）
 
@@ -34,7 +34,7 @@ restpilot-v2/
 
 ## 公開 Web デモ
 
-[ドライバー](https://restpilot-v2-3x3.pages.dev/driver) ・ [運行管理者](https://restpilot-v2-3x3.pages.dev/fleet) ・ [詳細デモ](https://restpilot-v2-3x3.pages.dev/sensors)
+[ドライバー](https://restpilot-taxi.pages.dev/driver) ・ [運行管理者](https://restpilot-taxi.pages.dev/fleet) ・ [詳細デモ](https://restpilot-taxi.pages.dev/sensors)
 
 Pages は main の更新時に自動配信します。別配信先の ryumakojima.com/restpilot は Worker 権限のある認証情報で GitHub Actions の deploy_worker を選択するか、以下の手順で更新します。
 
