@@ -4,7 +4,7 @@
  * 先頭では上から月面が降りてきて、機体は宙返りして月面に着陸し、最後は月ごと上へ去る。
  * 座標はフッターのドット単位。縦はフッターシーンの上端を 0 とし、上がマイナス。
  */
-import { NIGHT, bayer, clamp, ease, mix, ramp, rnd, type Actor } from './taxiScene';
+import { bayer, clamp, ease, mix, ramp, rnd, type Actor } from './taxiScene';
 
 const SCENE_ROWS = 120;
 const POP = 0.45; // ブースターが出る
@@ -81,6 +81,7 @@ export const moonAt = (p: Plan, s: number) =>
 
 // ---------- drawing ----------
 const FLAME = ['#fff7d6', '#fde047', '#f59e0b', '#ea580c'];
+const OUTLINE = '#16213f'; // 白いページの上でも形が読めるふちどり
 const BOOSTER = [
   '..rrr..',
   '.rrrrr.',
@@ -151,11 +152,10 @@ function buildCraft(actor: Actor) {
       }
     }
     b.drawImage(actor.image, side, 1);
-    // 白いページの上でも形が読めるよう、紺でふちどる
     const [shade, d] = sheet(W, H);
     d.drawImage(body, 0, 0);
     d.globalCompositeOperation = 'source-in';
-    d.fillStyle = '#16213f';
+    d.fillStyle = OUTLINE;
     d.fillRect(0, 0, W, H);
     const [out, o] = sheet(W, H);
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) o.drawImage(shade, dx, dy);
@@ -170,23 +170,6 @@ function buildCraft(actor: Actor) {
     return hit;
   };
   return { w: W, h: H, taxi, engines, image, x: actor.left + w / 2, y: actor.top - 1 + H / 2 };
-}
-
-/** 月の空：上は夜空、下端はディザでページに溶ける */
-function buildSpace(W: number, rows: number) {
-  const h = Math.round(rows * 0.9);
-  const [c, g] = sheet(W, h);
-  g.fillStyle = NIGHT;
-  const fade = Math.round(h * 0.3);
-  g.fillRect(0, 0, W, h - fade);
-  for (let y = h - fade; y < h; y++) {
-    for (let x = 0; x < W; x++) if (bayer(x, y) > ramp(y, h - fade, h)) g.fillRect(x, y, 1, 1);
-  }
-  for (let i = 0; i < (W * h) / 420; i++) {
-    g.fillStyle = i % 5 === 0 ? '#93c5fd' : i % 7 === 0 ? '#fde68a' : '#e2e8f0';
-    g.fillRect(Math.floor(rnd(i * 19 + 5) * W), Math.floor(rnd(i * 31 + 11) * (h - fade)), 1, 1);
-  }
-  return c;
 }
 
 /** 天井からせり出す月面。着陸点 cx の両脇 flat ドットは平ら */
@@ -205,7 +188,11 @@ function buildMoon(W: number, surface: number, cx: number, flat: number) {
   for (let x = 0; x < W; x++) {
     const bottom = edge(x);
     for (let y = 0; y < bottom; y++) {
-      const depth = bottom - 1 - y;
+      const depth = bottom - 2 - y;
+      if (depth < 0) {
+        dot(x, y, OUTLINE);
+        continue;
+      }
       const v = depth < 2 ? 0 : 1 + (depth / surface) * 3.4;
       const i = Math.floor(v);
       dot(x, y, TONES[Math.min(4, i + (v - i > bayer(x, y) ? 1 : 0))]);
@@ -271,7 +258,6 @@ export function launchToMoon(scene: HTMLCanvasElement, actor: Actor, onEnd: () =
   const first = frame();
   const topY = first.sceneY * -1 - Math.round(scroller.scrollTop / first.dot);
   const plan = planFlight({ ground: craft.y, fromX: craft.x, height: craft.h, topY, rows: first.rows, width: W });
-  const space = buildSpace(W, first.rows);
   const moon = buildMoon(W, plan.surface, plan.toX, Math.round(craft.w / 2) + 8);
   const touch = touchdownAt(plan);
   const end = durationOf(plan);
@@ -351,9 +337,6 @@ export function launchToMoon(scene: HTMLCanvasElement, actor: Actor, onEnd: () =
     const out = moonAt(plan, s);
     const roof = sceneY + topY;
     const lift = Math.round((1 - out) * (plan.surface + craft.h + 40));
-    if (out > 0) {
-      g.drawImage(space, 0, roof - Math.round((1 - out) * space.height));
-    }
     for (const p of puffs) {
       const fade = p.age / p.life;
       const [cx, cy, r] = [Math.round(p.x), Math.round(p.y) + sceneY, Math.ceil(p.r)];
@@ -395,7 +378,7 @@ export function launchToMoon(scene: HTMLCanvasElement, actor: Actor, onEnd: () =
       g.clip();
       g.translate(fx, roof + plan.surface - 2 - lift - Math.round((1 - up) * FLAG.length));
       g.scale(1, -1);
-      dots(g, FLAG, 0, -FLAG.length, { p: '#f8fafc', b: '#0055ff', w: '#ffffff' });
+      dots(g, FLAG, 0, -FLAG.length, { p: OUTLINE, b: '#0055ff', w: '#ffffff' });
       g.restore();
     }
 
