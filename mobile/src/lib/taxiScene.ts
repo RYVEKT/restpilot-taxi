@@ -14,20 +14,30 @@ export const NIGHT = '#0a1230'; // フッター背景と同色
 type Pal = Record<string, string>;
 type Sprite = { r: HTMLCanvasElement; l: HTMLCanvasElement; w: number; h: number };
 
+/** 押すと飛ばせるもの。left / top はシーンのドット座標、image はその瞬間の見た目 */
+export type Actor = {
+  id: string;
+  kind: 'taxi' | 'building';
+  left: number;
+  top: number;
+  image: HTMLCanvasElement;
+};
+type Target = Omit<Actor, 'image'> & { w: number; h: number; draw: () => void };
+
 // ---------- math ----------
-const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const ramp = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
-const ease = (t: number, a: number, b: number) => {
+export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+export const ramp = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
+export const ease = (t: number, a: number, b: number) => {
   const p = ramp(t, a, b);
   return p * p * (3 - 2 * p);
 };
-const mix = (a: number, b: number, p: number) => a + (b - a) * p;
-const rnd = (n: number) => {
+export const mix = (a: number, b: number, p: number) => a + (b - a) * p;
+export const rnd = (n: number) => {
   const s = Math.sin(n * 127.1 + 11.7) * 43758.5453;
   return s - Math.floor(s);
 };
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-const bayer = (x: number, y: number) => BAYER[(y & 3) * 4 + (x & 3)];
+export const bayer = (x: number, y: number) => BAYER[(y & 3) * 4 + (x & 3)];
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 // ---------- sprites (右向き基準) ----------
@@ -140,7 +150,7 @@ function skyAt(t: number) {
 
 // ---------- scene ----------
 export function createScene(canvas: HTMLCanvasElement) {
-  const g = canvas.getContext('2d')!;
+  let g = canvas.getContext('2d')!;
 
   // 主役タクシー（RestPilot 搭載車：白ボディ＋RYVEKT コバルトライン）
   const heroVacant = makeSprite(TAXI_ROWS, {
@@ -236,6 +246,8 @@ export function createScene(canvas: HTMLCanvasElement) {
   let W = 0;
   let backdrop = document.createElement('canvas');
   let backdropKey = '';
+  let targets: Target[] = []; // 直近の描画で画面にいた、押せるもの
+  let away: string | null = null; // 飛び立って留守のもの
 
   const px = (x: number, y: number, w: number, h: number, c: string) => {
     g.fillStyle = c;
@@ -379,22 +391,6 @@ export function createScene(canvas: HTMLCanvasElement) {
       }
     }
 
-    // 遠景：東京タワー風シルエット（右寄り奥）
-    const tt = Math.round(W * 0.71);
-    const orange = nightVis > 0.3 ? '#ea580c' : '#c2410c';
-    const white = nightVis > 0.3 ? '#f8fafc' : '#cbd5e1';
-    px(tt, HORIZON - 40, 1, 10, white);
-    px(tt - 1, HORIZON - 30, 3, 7, orange);
-    px(tt - 2, HORIZON - 23, 5, 6, white);
-    px(tt - 3, HORIZON - 17, 7, 7, orange);
-    px(tt - 5, HORIZON - 10, 11, 10, orange);
-    px(tt - 2, HORIZON - 6, 5, 6, NIGHT); // 脚の抜け
-    if (nightVis > 0.3) {
-      // 展望台の光＆頂上点滅
-      px(tt - 2, HORIZON - 20, 5, 2, '#fef08a');
-      if (Math.sin(t * 3.5 + 1) > 0) px(tt, HORIZON - 41, 1, 1, '#ef4444');
-    }
-
     // 遠景ビルの夜景窓
     if (nightVis > 0.2) {
       for (let bx = 6; bx < W - 6; bx += 10) {
@@ -411,6 +407,42 @@ export function createScene(canvas: HTMLCanvasElement) {
       }
     }
   }
+
+  /** 遠景：東京タワー風シルエット（右寄り奥） */
+  function drawTower(t: number) {
+    const nightVis = ramp(t, 32, 39);
+    const tt = Math.round(W * 0.71);
+    const orange = nightVis > 0.3 ? '#ea580c' : '#c2410c';
+    const white = nightVis > 0.3 ? '#f8fafc' : '#cbd5e1';
+    px(tt, HORIZON - 40, 1, 10, white);
+    px(tt - 1, HORIZON - 30, 3, 7, orange);
+    px(tt - 2, HORIZON - 23, 5, 6, white);
+    px(tt - 3, HORIZON - 17, 7, 7, orange);
+    px(tt - 5, HORIZON - 10, 11, 4, orange);
+    // 脚（あいだは抜けて背景が見える）
+    px(tt - 5, HORIZON - 6, 3, 6, orange);
+    px(tt + 3, HORIZON - 6, 3, 6, orange);
+    if (nightVis > 0.3) {
+      // 展望台の光＆頂上点滅
+      px(tt - 2, HORIZON - 20, 5, 2, '#fef08a');
+      if (Math.sin(t * 3.5 + 1) > 0) px(tt, HORIZON - 41, 1, 1, '#ef4444');
+    }
+  }
+
+  /** 建物が飛び立ったあとの空き地（杭と立入禁止テープ） */
+  function drawEmptyLot({ left, top, w, h }: Target) {
+    const base = top + h;
+    px(left, base - 2, w, 2, '#1b2438');
+    for (let x = 0; x < w; x++) px(left + x, base - 5, 1, 1, x % 4 < 2 ? '#facc15' : '#111827');
+    for (const x of [0, w - 1]) px(left + x, base - 7, 1, 7, '#94a3b8');
+  }
+
+  /** 押せる建物。左上と大きさは各 draw 関数の描画範囲に合わせる */
+  const buildings = (t: number): Target[] => [
+    { id: 'tower', kind: 'building', left: Math.round(W * 0.71) - 5, top: HORIZON - 41, w: 11, h: 41, draw: () => drawTower(t) },
+    { id: 'depot', kind: 'building', left: Math.max(6, Math.round(W * 0.04)), top: 45, w: 36, h: 29, draw: () => drawDepot(t) },
+    { id: 'station', kind: 'building', left: Math.round(W * 0.5) - 42, top: 41, w: 84, h: 33, draw: () => drawStationAndStand(t) },
+  ];
 
   /** 左エリア：タクシー営業所（出庫・帰庫ベース） */
   function drawDepot(t: number) {
@@ -730,8 +762,8 @@ export function createScene(canvas: HTMLCanvasElement) {
     drawBackdrop(t);
     g.drawImage(backdrop, 0, 0);
     drawSkyAndLandmarks(t);
-    drawDepot(t);
-    drawStationAndStand(t);
+    targets = buildings(t);
+    targets.forEach((b) => (b.id === away ? drawEmptyLot(b) : b.draw()));
     drawRestBay(t, isResting);
     drawRoadMarkings();
     drawStreetLamps(t);
@@ -760,10 +792,17 @@ export function createScene(canvas: HTMLCanvasElement) {
       add(76, () => put(driverRest, restX + 18, 76, true));
     }
 
+    const addTaxi = (id: string, sprite: Sprite, x: number, y: number, right: boolean, draw: () => void) => {
+      if (id === away) return;
+      const [left, top] = [Math.round(x - sprite.w / 2), Math.round(y - sprite.h)];
+      targets.push({ id, kind: 'taxi', left, top, w: sprite.w, h: sprite.h, draw: () => put(sprite, x, y, right) });
+      add(y, draw);
+    };
+
     // 主役タクシー（RestPilot 搭載車）
-    add(hero.y, () => {
-      const sprite =
-        hero.state === 'resting' ? heroResting : hero.state === 'occupied' ? heroOccupied : heroVacant;
+    const sprite =
+      hero.state === 'resting' ? heroResting : hero.state === 'occupied' ? heroOccupied : heroVacant;
+    addTaxi('hero', sprite, hero.x, hero.y, hero.right, () => {
       if (hero.state !== 'resting') {
         drawHeadlightBeam(hero.x, hero.y, hero.right, nightAmt);
       }
@@ -783,13 +822,13 @@ export function createScene(canvas: HTMLCanvasElement) {
       { speed: 18, offset: 0.81, lane: 98, right: false, idx: 2 },
       { speed: 14, offset: 0.42, lane: 85, right: true, idx: 1 },
     ];
-    ambientCars.forEach((car) => {
+    ambientCars.forEach((car, n) => {
       const span = W + 64;
       const raw = ((t * car.speed + car.offset * span) % span + span) % span;
       const x = car.right ? raw - 32 : W + 32 - raw;
       // 主役タクシーと同一車線で重なりすぎないよう回避
       if (Math.abs(car.lane - hero.y) < 4 && Math.abs(x - hero.x) < 26) return;
-      add(car.lane, () => {
+      addTaxi(`car${n}`, fleetTaxis[car.idx], x, car.lane, car.right, () => {
         drawHeadlightBeam(x, car.lane, car.right, nightAmt);
         put(fleetTaxis[car.idx], x, car.lane, car.right);
       });
@@ -819,6 +858,43 @@ export function createScene(canvas: HTMLCanvasElement) {
     backdropKey = '';
   }
 
+  /** ドット座標 (x, y) にあるもの。小さいタクシーは slop ドットぶん外側でも拾う */
+  function targetAt(x: number, y: number, slop: number): Target | undefined {
+    const hit = (pad: number) => (b: Target) =>
+      b.id !== away && x >= b.left - pad && x < b.left + b.w + pad && y >= b.top - pad && y < b.top + b.h + pad;
+    return (
+      [...targets].reverse().find(hit(0)) ??
+      targets.filter(hit(slop)).sort((a, b) => Math.abs(a.left + a.w / 2 - x) - Math.abs(b.left + b.w / 2 - x))[0]
+    );
+  }
+
+  /** 飛ばすものを、いまの見た目のまま切り抜く */
+  function cutOut({ id, kind, left, top, w, h, draw }: Target): Actor {
+    const image = document.createElement('canvas');
+    image.width = w;
+    image.height = h;
+    const screen = g;
+    g = image.getContext('2d')!;
+    g.translate(-left, -top);
+    draw();
+    g = screen;
+    return { id, kind, left, top, image };
+  }
+
+  const pick = (x: number, y: number, slop: number) => {
+    const target = targetAt(x, y, slop);
+    return target ? cutOut(target) : null;
+  };
+  const pickById = (id: string) => {
+    const target = targets.find((b) => b.id === id);
+    return target ? cutOut(target) : null;
+  };
+
+  /** 飛び立ったものをシーンから外す。null で元に戻す */
+  const setAway = (id: string | null) => {
+    away = id;
+  };
+
   resize();
-  return { render, resize };
+  return { render, resize, pick, pickById, setAway, canPick: (x: number, y: number, slop: number) => Boolean(targetAt(x, y, slop)) };
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { NIGHT, clockAt, createScene } from '@/lib/taxiScene';
+import { launchToMoon } from '@/lib/moonLaunch';
+import { NIGHT, clockAt, createScene, type Actor } from '@/lib/taxiScene';
 import { monoFont, sansFont, tabularNums } from '@/lib/theme';
 
 function openExternal(url: string) {
@@ -91,6 +92,50 @@ export function RyvektFooter({
     const onStillChange = () => sync();
     still.addEventListener?.('change', onStillChange);
 
+    // タクシー・東京タワー・営業所・駅ビルを押すと、月へ飛んでいく（動きを減らす設定では飛ばさない）
+    let abort: (() => void) | null = null;
+    const pointAt = (e: MouseEvent) => {
+      const box = canvas.getBoundingClientRect();
+      const dot = box.height / canvas.height;
+      // 小さいタクシーも指で押せるよう、当たり判定を 44px 相当まで広げる
+      return [(e.clientX - box.left) * (canvas.width / box.width), (e.clientY - box.top) / dot, 14 / dot] as const;
+    };
+    const onHover = (e: MouseEvent) => {
+      canvas.style.cursor = !abort && !still.matches && scene.canPick(...pointAt(e)) ? 'pointer' : '';
+    };
+    const fly = (actor: Actor | null) => {
+      if (!actor || abort || still.matches) return;
+      scene.setAway(actor.id);
+      canvas.style.cursor = '';
+      abort = launchToMoon(canvas, actor, () => {
+        abort = null;
+        scene.setAway(null);
+      });
+      draw();
+    };
+    const onPress = (e: MouseEvent) => fly(scene.pick(...pointAt(e)));
+    canvas.addEventListener('mousemove', onHover);
+    canvas.addEventListener('click', onPress);
+
+    // 一番下まで来たら、東京タワーだけは自動で飛ぶ（1回の表示につき1度。毎回だとフッターが使えなくなる）
+    let autoTimer = 0;
+    const atBottom = () => canvas.getBoundingClientRect().bottom <= window.innerHeight + 8;
+    const onScroll = () => {
+      if (!atBottom()) {
+        window.clearTimeout(autoTimer);
+        autoTimer = 0;
+      } else if (!autoTimer && !abort && !still.matches) {
+        autoTimer = window.setTimeout(() => {
+          autoTimer = 0;
+          // キーボードでフッターのリンクを選んでいる間は飛ばさない
+          if (abort || !atBottom() || host.closest('footer')?.querySelector(':focus-visible')) return;
+          window.removeEventListener('scroll', onScroll, true);
+          fly(scene.pickById('tower'));
+        }, 900);
+      }
+    };
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+
     let lastWidth = canvas.clientWidth;
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
@@ -106,6 +151,9 @@ export function RyvektFooter({
     sync();
 
     return () => {
+      abort?.();
+      window.clearTimeout(autoTimer);
+      window.removeEventListener('scroll', onScroll, true);
       window.cancelAnimationFrame(raf);
       io?.disconnect();
       ro?.disconnect();
