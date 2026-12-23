@@ -26,18 +26,50 @@ const { outputFiles } = buildSync({
   logLevel: 'warning',
 });
 const js = outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-// 角丸のコバルト地に、行灯をともしたタクシーの横姿
+
+// ファビコン：フッターのドット絵（src/lib/taxiScene.ts）に合わせた、月夜を走る黄色いタクシー（16x16）
+// n=夜空, y=月・星, r=行灯, b/q=ボディと影, w=窓, t=テール, h=ヘッドライト, k=タイヤ, g=ホイール, d=道路
+const ICON_COLORS = {
+  n: '#0a1230',
+  y: '#fef3c7',
+  r: '#ffffff',
+  b: '#facc15',
+  q: '#eab308',
+  w: '#bfe3ff',
+  t: '#ef4444',
+  h: '#ffffff',
+  k: '#05070f',
+  g: '#cbd5e1',
+  d: '#3f4660',
+};
+const ICON_ROWS = [
+  '.nnnnnnnnnnnnnn.',
+  'nnnnnnnnnnnnnnnn',
+  'nnnnnnnnnnnyynnn',
+  'nnynnnnnnnyynnnn',
+  'nnnnnrrnnnyynnnn',
+  'nnnbbbbbbnnyynnn',
+  'nnbwwbwwwbnnnnnn',
+  'nnbwwbwwwwbnnnnn',
+  'nbbbbbbbbbbbbbnn',
+  'ntbbbbbbbbbbbbhn',
+  'nbbbbbbbbbbbbbbn',
+  'nqqkkqqqqqqkkqqn',
+  'ddkggkddddkggkdd',
+  'dddkkddddddkkddd',
+  'dddddddddddddddd',
+  '.dddddddddddddd.',
+];
+// 同じ色が横に続くドットは1本の path にまとめる
+const iconPixels = ICON_ROWS.flatMap((row, y) =>
+  [...row.matchAll(/([a-z])\1*/g)].map(
+    ({ 0: run, 1: key, index: x }) => `<path fill="${ICON_COLORS[key]}" d="M${x} ${y}h${run.length}v1H${x}z"/>`
+  )
+).join('');
 const favicon =
   'data:image/svg+xml,' +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">' +
-      '<rect width="32" height="32" rx="8" fill="#0055ff"/>' +
-      '<rect x="13" y="6" width="6" height="3.5" rx="1.2" fill="#ffd24a"/>' +
-      '<path d="M4 18.5a3 3 0 0 1 3-3h1l2.3-4.4a2 2 0 0 1 1.8-1.1h7.3a2 2 0 0 1 1.6.8l3.5 4.7h.5a3 3 0 0 1 3 3V21a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="#fff"/>' +
-      '<path d="M10.6 15.5l1.7-3.2h2.9v3.2zM17 12.3h2.2l2.4 3.2H17z" fill="#0055ff"/>' +
-      '<circle cx="10.5" cy="23" r="3" fill="#fff" stroke="#0055ff" stroke-width="1.6"/>' +
-      '<circle cx="21.5" cy="23" r="3" fill="#fff" stroke="#0055ff" stroke-width="1.6"/>' +
-      '</svg>'
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">${iconPixels}</svg>`
   );
 const html =
   '<!doctype html><html lang="ja"><meta charset="utf-8">' +
