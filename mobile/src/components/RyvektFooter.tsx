@@ -18,11 +18,9 @@ function openExternal(url: string) {
 export function RyvektFooter({
   onJumpHow,
   onJumpDemo,
-  onJumpPrinciples,
 }: {
   onJumpHow?: () => void;
   onJumpDemo?: () => void;
-  onJumpPrinciples?: () => void;
 }) {
   const { width } = useWindowDimensions();
   const wide = width >= 900;
@@ -140,11 +138,6 @@ export function RyvektFooter({
                   <Text style={styles.linkText}>Demo</Text>
                 </Pressable>
               ) : null}
-              {onJumpPrinciples ? (
-                <Pressable accessibilityRole="link" onPress={onJumpPrinciples} style={styles.linkItem}>
-                  <Text style={styles.linkText}>Principles</Text>
-                </Pressable>
-              ) : null}
               <Pressable
                 accessibilityRole="link"
                 onPress={() => openExternal('https://ryvekt-web.pages.dev/')}
@@ -195,7 +188,6 @@ const styles = StyleSheet.create({
   footer: {
     width: '100%',
     backgroundColor: NIGHT,
-    marginTop: 64,
     overflow: 'hidden',
   },
   inner: {

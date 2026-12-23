@@ -654,26 +654,6 @@ function Simulator({
   );
 }
 
-/* ---------- 02 / Principles (ryvekt-web Strengths style) ---------- */
-
-const PRINCIPLES = [
-  {
-    num: '01',
-    title: '降車後・配車前の先回り提案',
-    body: '走行中の操作を一切求めず、空車タイミングでの次の乗車時間分布と注意時間帯の重なりから、受付を止めて休むべき一手を示します。',
-  },
-  {
-    num: '02',
-    title: '睡眠・体調データは端末内完結',
-    body: '乗務前の睡眠申告や眠気予測の計算は乗務員端末の中だけで処理します。運行管理者画面には稼働・休憩集計のみを共有します。',
-  },
-  {
-    num: '03',
-    title: '再開判断は必ず人と会社の手順へ',
-    body: 'アプリは運転可否や復帰許可を判定しません。起床後確認や眠気申告時は、安全な停車と運行管理者への相談・社内手順へ接続します。',
-  },
-];
-
 /* ---------- page ---------- */
 
 export default function Taxi() {
@@ -688,7 +668,6 @@ export default function Taxi() {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [howY, setHowY] = useState(0);
   const [demoY, setDemoY] = useState(0);
-  const [principlesY, setPrinciplesY] = useState(0);
 
   const scrollTo = (y: number) => {
     scrollRef.current?.scrollTo({ y: Math.max(0, y - 64), animated: true });
@@ -716,9 +695,6 @@ export default function Taxi() {
             </Pressable>
             <Pressable accessibilityRole="link" onPress={() => scrollTo(demoY)} style={c.navLink}>
               <Text style={c.navLinkText}>デモ</Text>
-            </Pressable>
-            <Pressable accessibilityRole="link" onPress={() => scrollTo(principlesY)} style={c.navLink}>
-              <Text style={c.navLinkText}>原則</Text>
             </Pressable>
             {wide && (
               <Pressable
@@ -823,53 +799,10 @@ export default function Taxi() {
           </View>
         </View>
 
-        {/* 03 / PRINCIPLES */}
-        <View
-          style={c.principlesSection}
-          onLayout={(e) => setPrinciplesY(e.nativeEvent.layout.y)}
-        >
-          <View
-            style={[
-              c.container,
-              {
-                paddingHorizontal: wide ? 40 : 20,
-                paddingTop: wide ? 72 : 48,
-                paddingBottom: wide ? 24 : 16,
-                flexDirection: wide ? 'row' : 'column',
-                gap: wide ? 48 : 28,
-              },
-            ]}
-          >
-            <View style={{ width: wide ? 340 : '100%' }}>
-              <Text style={c.sectionLabel}>03 / PRINCIPLES</Text>
-              <Text style={[c.jpHeading, { fontSize: wide ? 34 : 26 }]}>設計の原則</Text>
-            </View>
-
-            <View style={{ flex: 1 }}>
-              {PRINCIPLES.map((item, idx) => (
-                <View
-                  key={item.num}
-                  style={[
-                    c.principleRow,
-                    idx === 0 && { borderTopWidth: 1, borderColor: colors.line },
-                  ]}
-                >
-                  <Text style={[c.principleNum, tabularNums]}>{item.num}</Text>
-                  <View style={{ flex: 1, gap: 6 }}>
-                    <Text style={c.principleTitle}>{item.title}</Text>
-                    <Text style={c.principleBody}>{item.body}</Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-          </View>
-        </View>
-
         {/* Footer: #0A1230 Navy + 「日本の受験戦争」Pixel Art */}
         <RyvektFooter
           onJumpHow={() => scrollTo(howY)}
           onJumpDemo={() => scrollTo(demoY)}
-          onJumpPrinciples={() => scrollTo(principlesY)}
         />
       </ScrollView>
     </SafeAreaView>
@@ -968,10 +901,6 @@ const c = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: colors.line,
   },
-  principlesSection: {
-    width: '100%',
-    backgroundColor: colors.surface,
-  },
   sectionLabel: {
     fontFamily: monoFont,
     fontSize: 13,
@@ -997,32 +926,6 @@ const c = StyleSheet.create({
     fontSize: 11,
     letterSpacing: 0.6,
     color: colors.faint,
-  },
-  principleRow: {
-    flexDirection: 'row',
-    gap: 24,
-    paddingVertical: 24,
-    borderBottomWidth: 1,
-    borderColor: colors.line,
-  },
-  principleNum: {
-    fontFamily: monoFont,
-    fontSize: 13,
-    color: colors.accent,
-    paddingTop: 2,
-    width: 28,
-  },
-  principleTitle: {
-    fontFamily: sansFont,
-    fontSize: 17,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  principleBody: {
-    fontFamily: sansFont,
-    fontSize: 14,
-    lineHeight: 25,
-    color: colors.sub,
   },
   row: {
     flexDirection: 'row',
